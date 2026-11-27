@@ -1,0 +1,659 @@
+Feature: AI run tools and mesh gate
+  In order to let a model act on the mesh under a fixed policy
+  As an operator of kontiki-ai
+  I want each profile allowlist to define which RPCs are exposed as tools
+  and kontiki-ai to gate every tool_call before Messenger.call
+
+  Background:
+    Given the following mesh RPC contracts are available
+      """
+      [
+        {
+          "service": "inventory",
+          "rpc": "get_stock",
+          "description": "Return stock quantity for a SKU",
+          "parameters": [
+            {
+              "name": "sku",
+              "schema": {
+                "type": "string"
+              },
+              "required": true
+            }
+          ]
+        },
+        {
+          "service": "orders",
+          "rpc": "get_order",
+          "description": "Return an order by id",
+          "parameters": [
+            {
+              "name": "order_id",
+              "schema": {
+                "type": "string"
+              },
+              "required": true
+            }
+          ]
+        }
+      ]
+      """
+    And the kontiki-ai service is running with the following configuration
+      """
+      kontiki:
+        amqp:
+          url: amqp://guest:guest@localhost/
+      logging:
+        version: 1
+        disable_existing_loggers: false
+        formatters:
+          default:
+            format: "%(asctime)s - %(name)s - %(levelname)s - %(message)s"
+            datefmt: "%Y-%m-%d %H:%M:%S"
+        handlers:
+          file:
+            class: logging.FileHandler
+            formatter: default
+            filename: /tmp/kontiki-ai.log
+            level: INFO
+        root:
+          level: DEBUG
+          handlers:
+            - file
+      app:
+        ai:
+          default_profile: ops_agent
+          profiles:
+            local:
+              base_url: http://127.0.0.1:11434/v1
+              model: qwen2.5
+              tools: []
+              max_tool_calls: 0
+              max_run_seconds: 60
+            ops_agent:
+              base_url: http://127.0.0.1:11434/v1
+              model: qwen2.5
+              max_tool_calls: 8
+              max_run_seconds: 120
+              tools:
+                - service: inventory
+                  rpc: get_stock
+                - service: orders
+                  rpc: get_order
+            ops_override:
+              base_url: http://127.0.0.1:11434/v1
+              model: qwen2.5
+              max_tool_calls: 8
+              max_run_seconds: 120
+              tools:
+                - service: inventory
+                  rpc: get_stock
+                  description: Agent-facing stock lookup
+            broken_tools:
+              base_url: http://127.0.0.1:11434/v1
+              model: qwen2.5
+              max_tool_calls: 8
+              max_run_seconds: 60
+              tools:
+                - service: inventory
+                  rpc: missing_rpc
+      """
+
+  @llm_tool_then_text
+  Scenario: An allowlisted tool_call is executed then the run completes
+    When I publish the ai.run.requested event with the following payload
+      """
+      {
+        "ref": "stock-1",
+        "profile": "ops_agent",
+        "instructions": "How many units of SKU-9 are in stock?",
+        "input": {
+          "sku": "SKU-9"
+        }
+      }
+      """
+    Then the service sends a POST request to http://127.0.0.1:11434/v1/chat/completions with the following request
+      """
+      {
+        "model": "qwen2.5",
+        "messages": [
+          {
+            "role": "system",
+            "content": "How many units of SKU-9 are in stock?"
+          },
+          {
+            "role": "user",
+            "content": "{\"sku\": \"SKU-9\"}"
+          }
+        ],
+        "tools": [
+          {
+            "type": "function",
+            "function": {
+              "name": "inventory.get_stock",
+              "description": "Return stock quantity for a SKU",
+              "parameters": {
+                "type": "object",
+                "properties": {
+                  "sku": {
+                    "type": "string"
+                  }
+                },
+                "required": [
+                  "sku"
+                ]
+              }
+            }
+          },
+          {
+            "type": "function",
+            "function": {
+              "name": "orders.get_order",
+              "description": "Return an order by id",
+              "parameters": {
+                "type": "object",
+                "properties": {
+                  "order_id": {
+                    "type": "string"
+                  }
+                },
+                "required": [
+                  "order_id"
+                ]
+              }
+            }
+          }
+        ]
+      }
+      """
+    When the external HTTP API returns status 200 for POST http://127.0.0.1:11434/v1/chat/completions with the following response
+      """
+      {
+        "headers": {},
+        "body": {
+          "id": "chatcmpl-tool-1",
+          "choices": [
+            {
+              "index": 0,
+              "message": {
+                "role": "assistant",
+                "content": null,
+                "tool_calls": [
+                  {
+                    "id": "call_1",
+                    "type": "function",
+                    "function": {
+                      "name": "inventory.get_stock",
+                      "arguments": "{\"sku\": \"SKU-9\"}"
+                    }
+                  }
+                ]
+              },
+              "finish_reason": "tool_calls"
+            }
+          ]
+        }
+      }
+      """
+    Then the service calls the get_stock method on inventory with the following parameters
+      """
+      {
+        "sku": "SKU-9"
+      }
+      """
+    When the inventory service returns the following result for get_stock
+      """
+      {
+        "sku": "SKU-9",
+        "quantity": 4
+      }
+      """
+    Then the service sends a POST request to http://127.0.0.1:11434/v1/chat/completions with the following request
+      """
+      {
+        "model": "qwen2.5",
+        "messages": [
+          {
+            "role": "system",
+            "content": "How many units of SKU-9 are in stock?"
+          },
+          {
+            "role": "user",
+            "content": "{\"sku\": \"SKU-9\"}"
+          },
+          {
+            "role": "assistant",
+            "content": null,
+            "tool_calls": [
+              {
+                "id": "call_1",
+                "type": "function",
+                "function": {
+                  "name": "inventory.get_stock",
+                  "arguments": "{\"sku\": \"SKU-9\"}"
+                }
+              }
+            ]
+          },
+          {
+            "role": "tool",
+            "tool_call_id": "call_1",
+            "content": "{\"sku\": \"SKU-9\", \"quantity\": 4}"
+          }
+        ],
+        "tools": [
+          {
+            "type": "function",
+            "function": {
+              "name": "inventory.get_stock",
+              "description": "Return stock quantity for a SKU",
+              "parameters": {
+                "type": "object",
+                "properties": {
+                  "sku": {
+                    "type": "string"
+                  }
+                },
+                "required": [
+                  "sku"
+                ]
+              }
+            }
+          },
+          {
+            "type": "function",
+            "function": {
+              "name": "orders.get_order",
+              "description": "Return an order by id",
+              "parameters": {
+                "type": "object",
+                "properties": {
+                  "order_id": {
+                    "type": "string"
+                  }
+                },
+                "required": [
+                  "order_id"
+                ]
+              }
+            }
+          }
+        ]
+      }
+      """
+    When the external HTTP API returns status 200 for POST http://127.0.0.1:11434/v1/chat/completions with the following response
+      """
+      {
+        "headers": {},
+        "body": {
+          "id": "chatcmpl-tool-2",
+          "choices": [
+            {
+              "index": 0,
+              "message": {
+                "role": "assistant",
+                "content": "SKU-9 has 4 units in stock."
+              },
+              "finish_reason": "stop"
+            }
+          ]
+        }
+      }
+      """
+    Then the service publishes the ai.run.completed event with the following payload
+      """
+      {
+        "ref": "stock-1",
+        "result": "SKU-9 has 4 units in stock."
+      }
+      """
+
+  @llm_disallowed_tool_then_text
+  Scenario: A tool_call outside the profile allowlist is refused
+    When I publish the ai.run.requested event with the following payload
+      """
+      {
+        "ref": "stock-2",
+        "profile": "ops_agent",
+        "instructions": "Cancel order ORD-1.",
+        "input": {
+          "order_id": "ORD-1"
+        }
+      }
+      """
+    Then the service sends a POST request to http://127.0.0.1:11434/v1/chat/completions with the following request
+      """
+      {
+        "model": "qwen2.5",
+        "messages": [
+          {
+            "role": "system",
+            "content": "Cancel order ORD-1."
+          },
+          {
+            "role": "user",
+            "content": "{\"order_id\": \"ORD-1\"}"
+          }
+        ],
+        "tools": [
+          {
+            "type": "function",
+            "function": {
+              "name": "inventory.get_stock",
+              "description": "Return stock quantity for a SKU",
+              "parameters": {
+                "type": "object",
+                "properties": {
+                  "sku": {
+                    "type": "string"
+                  }
+                },
+                "required": [
+                  "sku"
+                ]
+              }
+            }
+          },
+          {
+            "type": "function",
+            "function": {
+              "name": "orders.get_order",
+              "description": "Return an order by id",
+              "parameters": {
+                "type": "object",
+                "properties": {
+                  "order_id": {
+                    "type": "string"
+                  }
+                },
+                "required": [
+                  "order_id"
+                ]
+              }
+            }
+          }
+        ]
+      }
+      """
+    When the external HTTP API returns status 200 for POST http://127.0.0.1:11434/v1/chat/completions with the following response
+      """
+      {
+        "headers": {},
+        "body": {
+          "id": "chatcmpl-deny-1",
+          "choices": [
+            {
+              "index": 0,
+              "message": {
+                "role": "assistant",
+                "content": null,
+                "tool_calls": [
+                  {
+                    "id": "call_deny",
+                    "type": "function",
+                    "function": {
+                      "name": "orders.cancel",
+                      "arguments": "{\"order_id\": \"ORD-1\"}"
+                    }
+                  }
+                ]
+              },
+              "finish_reason": "tool_calls"
+            }
+          ]
+        }
+      }
+      """
+    Then the service does not call any RPC
+    Then the service sends a POST request to http://127.0.0.1:11434/v1/chat/completions with the following request
+      """
+      {
+        "model": "qwen2.5",
+        "messages": [
+          {
+            "role": "system",
+            "content": "Cancel order ORD-1."
+          },
+          {
+            "role": "user",
+            "content": "{\"order_id\": \"ORD-1\"}"
+          },
+          {
+            "role": "assistant",
+            "content": null,
+            "tool_calls": [
+              {
+                "id": "call_deny",
+                "type": "function",
+                "function": {
+                  "name": "orders.cancel",
+                  "arguments": "{\"order_id\": \"ORD-1\"}"
+                }
+              }
+            ]
+          },
+          {
+            "role": "tool",
+            "tool_call_id": "call_deny",
+            "content": "{\"error\": \"TOOL_NOT_ALLOWED\", \"message\": \"Tool not allowed: orders.cancel\"}"
+          }
+        ],
+        "tools": [
+          {
+            "type": "function",
+            "function": {
+              "name": "inventory.get_stock",
+              "description": "Return stock quantity for a SKU",
+              "parameters": {
+                "type": "object",
+                "properties": {
+                  "sku": {
+                    "type": "string"
+                  }
+                },
+                "required": [
+                  "sku"
+                ]
+              }
+            }
+          },
+          {
+            "type": "function",
+            "function": {
+              "name": "orders.get_order",
+              "description": "Return an order by id",
+              "parameters": {
+                "type": "object",
+                "properties": {
+                  "order_id": {
+                    "type": "string"
+                  }
+                },
+                "required": [
+                  "order_id"
+                ]
+              }
+            }
+          }
+        ]
+      }
+      """
+    When the external HTTP API returns status 200 for POST http://127.0.0.1:11434/v1/chat/completions with the following response
+      """
+      {
+        "headers": {},
+        "body": {
+          "id": "chatcmpl-deny-2",
+          "choices": [
+            {
+              "index": 0,
+              "message": {
+                "role": "assistant",
+                "content": "I cannot cancel orders."
+              },
+              "finish_reason": "stop"
+            }
+          ]
+        }
+      }
+      """
+    Then the service publishes the ai.run.completed event with the following payload
+      """
+      {
+        "ref": "stock-2",
+        "result": "I cannot cancel orders."
+      }
+      """
+
+  @llm_completion
+  Scenario: An empty tool allowlist sends no tools to the provider
+    When I publish the ai.run.requested event with the following payload
+      """
+      {
+        "ref": "plain-1",
+        "profile": "local",
+        "instructions": "Reply with OK.",
+        "input": {
+          "ping": true
+        }
+      }
+      """
+    Then the service sends a POST request to http://127.0.0.1:11434/v1/chat/completions with the following request
+      """
+      {
+        "model": "qwen2.5",
+        "messages": [
+          {
+            "role": "system",
+            "content": "Reply with OK."
+          },
+          {
+            "role": "user",
+            "content": "{\"ping\": true}"
+          }
+        ]
+      }
+      """
+    When the external HTTP API returns status 200 for POST http://127.0.0.1:11434/v1/chat/completions with the following response
+      """
+      {
+        "headers": {},
+        "body": {
+          "id": "chatcmpl-plain",
+          "choices": [
+            {
+              "index": 0,
+              "message": {
+                "role": "assistant",
+                "content": "OK"
+              },
+              "finish_reason": "stop"
+            }
+          ]
+        }
+      }
+      """
+    Then the service publishes the ai.run.completed event with the following payload
+      """
+      {
+        "ref": "plain-1",
+        "result": "OK"
+      }
+      """
+
+  @llm_completion
+  Scenario: A config description overrides the registry docstring
+    When I publish the ai.run.requested event with the following payload
+      """
+      {
+        "ref": "stock-3",
+        "profile": "ops_override",
+        "instructions": "Check stock.",
+        "input": {
+          "sku": "SKU-1"
+        }
+      }
+      """
+    Then the service sends a POST request to http://127.0.0.1:11434/v1/chat/completions with the following request
+      """
+      {
+        "model": "qwen2.5",
+        "messages": [
+          {
+            "role": "system",
+            "content": "Check stock."
+          },
+          {
+            "role": "user",
+            "content": "{\"sku\": \"SKU-1\"}"
+          }
+        ],
+        "tools": [
+          {
+            "type": "function",
+            "function": {
+              "name": "inventory.get_stock",
+              "description": "Agent-facing stock lookup",
+              "parameters": {
+                "type": "object",
+                "properties": {
+                  "sku": {
+                    "type": "string"
+                  }
+                },
+                "required": [
+                  "sku"
+                ]
+              }
+            }
+          }
+        ]
+      }
+      """
+    When the external HTTP API returns status 200 for POST http://127.0.0.1:11434/v1/chat/completions with the following response
+      """
+      {
+        "headers": {},
+        "body": {
+          "id": "chatcmpl-override",
+          "choices": [
+            {
+              "index": 0,
+              "message": {
+                "role": "assistant",
+                "content": "Ready to look up stock."
+              },
+              "finish_reason": "stop"
+            }
+          ]
+        }
+      }
+      """
+    Then the service publishes the ai.run.completed event with the following payload
+      """
+      {
+        "ref": "stock-3",
+        "result": "Ready to look up stock."
+      }
+      """
+
+  Scenario: A missing allowlisted entrypoint fails the run
+    When I publish the ai.run.requested event with the following payload
+      """
+      {
+        "ref": "broken-1",
+        "profile": "broken_tools",
+        "instructions": "Look up stock.",
+        "input": {
+          "sku": "SKU-1"
+        }
+      }
+      """
+    Then the service publishes the ai.run.failed event with the following payload
+      """
+      {
+        "ref": "broken-1",
+        "code": "TOOL_UNRESOLVED",
+        "message": "Unknown entrypoint: inventory.missing_rpc"
+      }
+      """

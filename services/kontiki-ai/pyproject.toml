@@ -3,17 +3,19 @@ requires = ["poetry-core"]
 build-backend = "poetry.core.masonry.api"
 
 [tool.poetry]
-name = "__PACKAGE__"
+name = "kontiki_ai"
 version = "0.1.0"
-description = "Kontiki service __SERVICE__."
+description = "Kontiki service kontiki-ai."
 authors = ["Kontiki contributors"]
 readme = "README.md"
-packages = [{ include = "__PACKAGE__" }]
+packages = [{ include = "kontiki_ai" }]
 license = "Apache-2.0"
 
 [tool.poetry.dependencies]
-python = ">=3.11,<4.0"
-kontiki = "==2.3.2"
+python = ">=3.11,<3.16"
+kontiki = { path = "../../../kontiki", develop = true }
+jsonschema = "^4.0.0"
+litellm = "^1.60.0"
 
 [tool.poetry.group.dev.dependencies]
 black = "^23.0.0"
@@ -22,7 +24,7 @@ flake8 = "^7.0.0"
 behave = "^1.2.6"
 
 [tool.poetry.scripts]
-__SERVICE__ = "__PACKAGE__.main:run"
+kontiki-ai = "kontiki_ai.main:run"
 
 [tool.black]
 line-length = 88
@@ -32,4 +34,4 @@ target-version = ["py311"]
 profile = "black"
 multi_line_output = 3
 line_length = 88
-known_first_party = ["__PACKAGE__"]
+known_first_party = ["kontiki_ai"]

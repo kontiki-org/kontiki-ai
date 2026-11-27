@@ -1,24 +1,21 @@
-# kontiki-service-template
+# kontiki-ai
 
-GitHub template for a family of [Kontiki](https://github.com/kontiki-org/kontiki) services. One directory under `services/` is one package and one image. This repository does not deploy a site.
+Family repository for the [Kontiki](https://github.com/kontiki-org/kontiki) service that runs LLM jobs for the mesh: admit a request, call a provider, optionally invoke allowlisted mesh RPCs as tools, publish a terminal event.
 
-Kontiki baseline: `stack/baseline` (today `2.3.2`).
+Kontiki baseline: `stack/baseline` (today `2.4.0`).
 
-## Create a family
+This repository does not deploy a site: no Ansible, no subscription rules, no site secrets. One directory under `services/` is one package and one image.
 
-On the template repository: **Use this template**, then **Create a new repository**. Name that repository after the family.
+## Quick start
 
 ```bash
-git clone <family-repository>
-cd <family>
-make service NAME=checkout
 make up
-make run SERVICE=checkout
+make run SERVICE=kontiki-ai
 ```
 
-`make service` copies `skeleton/` to `services/<service>` and writes the package name, the Poetry script, `SERVICE_NAME` (`<service>-service`), and `stack/<service>.yaml`. Repeat it for each service. `GET http://127.0.0.1:8080/live/checkout-service` answers 200 once the service is up. The service registers and exposes no RPC.
+`GET http://127.0.0.1:8080/live/kontiki-ai-service` answers 200 once the service is up. Publish `ai.run.requested`; consume `ai.run.completed` or `ai.run.failed` and filter on `ref`.
 
-Several services: one `make run` per terminal. `kontiki-tui` uses `amqp://guest:guest@127.0.0.1:5672` and reads `logs/`.
+Behaviour, contracts, and config: [`services/kontiki-ai/README.md`](services/kontiki-ai/README.md).
 
 ## Layout
 
@@ -27,10 +24,10 @@ stack/baseline          Kontiki version of the family
 stack/common.yaml       AMQP localhost and file logs, for host processes
 stack/registry.yaml     AMQP hostname lavinmq, for the registry container
 skeleton/               Service stamp. Not started.
-services/<service>/     One service, produced by make service
+services/kontiki-ai/    The AI run service
 ```
 
-`compose.yaml` starts LavinMQ `2.11.1` on `127.0.0.1:5672` and `ghcr.io/kontiki-org/kontiki-registry:2.3.2` on `127.0.0.1:8080`.
+`compose.yaml` starts LavinMQ `2.11.1` on `127.0.0.1:5672` and the Kontiki registry on `127.0.0.1:8080`.
 
 ## Commands
 
@@ -38,10 +35,10 @@ services/<service>/     One service, produced by make service
 |---|---|
 | `make service NAME=<service>` | Copy `skeleton/` and write the service identifiers. |
 | `make up` | LavinMQ and the registry. |
-| `make run SERVICE=<service>` | Service in the foreground. |
-| `make test` | Behave for every service. No feature file: success. |
-| `make test SERVICE=<service>` | Behave for that service. |
-| `make image SERVICE=<service>` | Image `<service>:dev`. |
+| `make run SERVICE=kontiki-ai` | Service in the foreground. |
+| `make test` | Behave for every service. |
+| `make test SERVICE=kontiki-ai` | Behave for kontiki-ai. |
+| `make image SERVICE=kontiki-ai` | Image `kontiki-ai:dev`. |
 | `make fmt` | isort, then Black. |
 | `make lint` | flake8. |
 | `make check` | `fmt`, then `lint`. |
@@ -53,6 +50,6 @@ The image does not choose the broker URL. Its `CMD` loads the service YAML for a
 
 ## Tests and format
 
-Features live in `services/<service>/tests/integration/`. Steps use `kontiki.testing`. Writing rules: `AGENTS.md`.
+Features live in `services/kontiki-ai/tests/integration/`. Steps use `kontiki.testing`. Writing rules: `AGENTS.md`.
 
-Black and isort (line length 88, isort profile `black`) and flake8 (`max-line-length` 88, `E203` ignored) are configured in each service, copied from `skeleton/`.
+Black and isort (line length 88, isort profile `black`) and flake8 (`max-line-length` 88, `E203` ignored) are configured in each service.

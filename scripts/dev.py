@@ -15,6 +15,8 @@ ROOT = Path(__file__).resolve().parents[1]
 SKELETON = ROOT / "skeleton"
 NAME_RE = re.compile(r"^[a-z][a-z0-9]*(-[a-z0-9]+)*$")
 PIN_RE = re.compile(r'kontiki = "==([0-9][0-9.]*)"')
+PATH_PIN_RE = re.compile(r'kontiki = \{ path = "([^"]+)", develop = true \}')
+VERSION_RE = re.compile(r'^version = "([0-9][0-9.]*)"', re.MULTILINE)
 INCLUDE_RE = re.compile(r'include = "([^"]+)"')
 
 os.environ["POETRY_VIRTUALENVS_CREATE"] = "true"
@@ -44,10 +46,27 @@ def project_dirs():
 
 
 def pin_of(pyproject):
-    match = PIN_RE.search(pyproject.read_text())
-    if match is None:
-        fail(f"{pyproject.relative_to(ROOT)} has no kontiki== pin")
-    return match.group(1)
+    text = pyproject.read_text()
+    match = PIN_RE.search(text)
+    if match is not None:
+        return match.group(1)
+    path_match = PATH_PIN_RE.search(text)
+    if path_match is None:
+        fail(
+            f"{pyproject.relative_to(ROOT)} has no kontiki== pin "
+            "or path develop dependency"
+        )
+    kontiki_root = (pyproject.parent / path_match.group(1)).resolve()
+    kontiki_pyproject = kontiki_root / "pyproject.toml"
+    if not kontiki_pyproject.is_file():
+        fail(
+            f"{pyproject.relative_to(ROOT)} path {path_match.group(1)} "
+            "has no pyproject.toml"
+        )
+    version_match = VERSION_RE.search(kontiki_pyproject.read_text())
+    if version_match is None:
+        fail(f"{kontiki_pyproject} has no version")
+    return version_match.group(1)
 
 
 def check_pins():
