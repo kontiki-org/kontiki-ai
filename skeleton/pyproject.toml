@@ -1,0 +1,35 @@
+[build-system]
+requires = ["poetry-core"]
+build-backend = "poetry.core.masonry.api"
+
+[tool.poetry]
+name = "__PACKAGE__"
+version = "0.1.0"
+description = "Kontiki service __SERVICE__."
+authors = ["Kontiki contributors"]
+readme = "README.md"
+packages = [{ include = "__PACKAGE__" }]
+license = "Apache-2.0"
+
+[tool.poetry.dependencies]
+python = ">=3.11,<4.0"
+kontiki = "==2.3.2"
+
+[tool.poetry.group.dev.dependencies]
+black = "^23.0.0"
+isort = "^5.12.0"
+flake8 = "^7.0.0"
+behave = "^1.2.6"
+
+[tool.poetry.scripts]
+__SERVICE__ = "__PACKAGE__.main:run"
+
+[tool.black]
+line-length = 88
+target-version = ["py311"]
+
+[tool.isort]
+profile = "black"
+multi_line_output = 3
+line_length = 88
+known_first_party = ["__PACKAGE__"]
