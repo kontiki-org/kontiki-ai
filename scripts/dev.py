@@ -1,19 +1,16 @@
 """Development commands for a Kontiki service family.
 
-The Makefile calls one subcommand: service, run, test, image, fmt, lint.
+The Makefile calls one subcommand: run, test, image, fmt, lint.
 """
 
 import os
 import re
-import shutil
 import socket
 import subprocess
 import sys
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
-SKELETON = ROOT / "skeleton"
-NAME_RE = re.compile(r"^[a-z][a-z0-9]*(-[a-z0-9]+)*$")
 PIN_RE = re.compile(r'kontiki = "==([0-9][0-9.]*)"')
 PATH_PIN_RE = re.compile(r'kontiki = \{ path = "([^"]+)", develop = true \}')
 VERSION_RE = re.compile(r'^version = "([0-9][0-9.]*)"', re.MULTILINE)
@@ -41,8 +38,11 @@ def service_dirs():
     )
 
 
-def project_dirs():
-    return [SKELETON, *service_dirs()]
+def tooling_dir():
+    dirs = service_dirs()
+    if not dirs:
+        fail("No services under services/")
+    return dirs[0]
 
 
 def pin_of(pyproject):
@@ -71,8 +71,7 @@ def pin_of(pyproject):
 
 def check_pins():
     expected = baseline()
-    files = [SKELETON / "pyproject.toml"]
-    files.extend(path / "pyproject.toml" for path in service_dirs())
+    files = [path / "pyproject.toml" for path in service_dirs()]
     for path in files:
         pin = pin_of(path)
         if pin != expected:
@@ -89,38 +88,12 @@ def require_name(name, usage):
 def require_service_dir(service):
     path = ROOT / "services" / service
     if not path.is_dir():
-        fail(f"No services/{service}. Run make service NAME={service}")
+        fail(f"No services/{service}")
     return path
 
 
 def poetry(directory, *args):
     subprocess.run(["poetry", "-C", str(directory), *args], cwd=ROOT, check=True)
-
-
-def rewrite_tree(directory, package, service):
-    for path in directory.rglob("*"):
-        if not path.is_file():
-            continue
-        text = path.read_text()
-        path.write_text(
-            text.replace("__PACKAGE__", package).replace("__SERVICE__", service)
-        )
-
-
-def create_service(name):
-    require_name(name, "Usage: make service NAME=<service>")
-    if not NAME_RE.match(name):
-        fail(f"NAME must be lowercase words separated by single hyphens: {name}")
-    destination = ROOT / "services" / name
-    if destination.exists():
-        fail(f"services/{name} already exists")
-    package = name.replace("-", "_")
-    shutil.copytree(SKELETON, destination)
-    (destination / "__PACKAGE__").rename(destination / package)
-    stack = destination / "stack"
-    (stack / "service.yaml").rename(stack / f"{name}.yaml")
-    rewrite_tree(destination, package, name)
-    print(f"Created services/{name} ({package}, {name}-service)")
 
 
 def run_service(service):
@@ -197,31 +170,33 @@ def format_project(directory):
 
 
 def format_sources():
-    for directory in project_dirs():
+    for directory in service_dirs():
         format_project(directory)
-    config = SKELETON / "pyproject.toml"
+    tools = tooling_dir()
+    config = tools / "pyproject.toml"
     poetry(
-        SKELETON,
+        tools,
         "run",
         "isort",
         "--settings-path",
-        str(SKELETON),
+        str(tools),
         str(ROOT / "scripts"),
     )
-    poetry(SKELETON, "run", "black", "--config", str(config), str(ROOT / "scripts"))
+    poetry(tools, "run", "black", "--config", str(config), str(ROOT / "scripts"))
 
 
 def lint_sources():
-    for directory in project_dirs():
+    for directory in service_dirs():
         poetry(directory, "install")
         package = package_include(directory)
         poetry(directory, "run", "flake8", package, "tests")
+    tools = tooling_dir()
     poetry(
-        SKELETON,
+        tools,
         "run",
         "flake8",
         "--config",
-        str(SKELETON / "setup.cfg"),
+        str(tools / "setup.cfg"),
         str(ROOT / "scripts"),
     )
 
@@ -239,12 +214,10 @@ def build_image(service):
 
 def main():
     if len(sys.argv) < 2:
-        fail("Usage: scripts/dev.py <service|run|test|image|fmt|lint> [name]")
+        fail("Usage: scripts/dev.py <run|test|image|fmt|lint> [name]")
     command = sys.argv[1]
     argument = sys.argv[2] if len(sys.argv) > 2 else ""
-    if command == "service":
-        create_service(argument)
-    elif command == "run":
+    if command == "run":
         run_service(argument)
     elif command == "test":
         test_services(argument)

@@ -23,7 +23,6 @@ Behaviour, contracts, and config: [`services/kontiki-ai/README.md`](services/kon
 stack/baseline          Kontiki version of the family
 stack/common.yaml       AMQP localhost and file logs, for host processes
 stack/registry.yaml     AMQP hostname lavinmq, for the registry container
-skeleton/               Service stamp. Not started.
 services/kontiki-ai/    The AI run service
 ```
 
@@ -33,7 +32,6 @@ services/kontiki-ai/    The AI run service
 
 | Command | Effect |
 |---|---|
-| `make service NAME=<service>` | Copy `skeleton/` and write the service identifiers. |
 | `make up` | LavinMQ and the registry. |
 | `make run SERVICE=kontiki-ai` | Service in the foreground. |
 | `make test` | Behave for every service. |

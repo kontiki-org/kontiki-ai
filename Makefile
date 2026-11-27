@@ -2,10 +2,7 @@
 
 PY ?= python3
 
-.PHONY: service up run test image fmt lint check down
-
-service:
-	$(PY) scripts/dev.py service "$(NAME)"
+.PHONY: up run test image fmt lint check down
 
 up:
 	mkdir -p logs
