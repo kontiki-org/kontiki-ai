@@ -165,5 +165,7 @@ class Delegate(ServiceDelegate):
     async def _publish_failed(self, messenger, ref, code, message):
         payload = AiRunFailed(ref=ref, code=code, message=message)
         body = payload.model_dump(exclude_none=True)
-        logging.warning("AI run failed ref=%s code=%s", ref, code)
+        logging.warning(
+            "AI run failed ref=%s code=%s message=%s", ref, code, message
+        )
         await messenger.publish("ai.run.failed", body)

@@ -3,12 +3,7 @@ import time
 
 import yaml
 from behave import given, then, when
-from helpers import (
-    LOG_DIR,
-    logging_file_paths,
-    start_kontiki_ai,
-    wait_service_ready,
-)
+from helpers import LOG_DIR, logging_file_paths, start_kontiki_ai, wait_service_ready
 from mocks import (
     AI_EVENT_CATCHER_NAME,
     INVENTORY_NAME,
