@@ -1,6 +1,5 @@
-# Local mesh for service development: LavinMQ + Kontiki registry.
-# Host processes use stack/common.yaml (localhost). The registry container
-# uses stack/registry.yaml (hostname lavinmq).
+# Broker for Behave integration tests. No real ServiceRegistry — the harness
+# uses kontiki.testing mocks (see kontiki-monitor make run-amqp).
 
 services:
   lavinmq:
@@ -12,31 +11,3 @@ services:
       interval: 5s
       timeout: 5s
       retries: 12
-    restart: unless-stopped
-
-  kontiki-registry:
-    image: ghcr.io/kontiki-org/kontiki-registry:2.3.2
-    command: >
-      kontiki_registry
-      --config /stack/registry.yaml
-    depends_on:
-      lavinmq:
-        condition: service_healthy
-    volumes:
-      - ./stack/registry.yaml:/stack/registry.yaml:ro
-      - ./logs:/logs
-    ports:
-      - "127.0.0.1:8080:8080"
-    healthcheck:
-      test:
-        [
-          "CMD",
-          "python",
-          "-c",
-          "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8080/live/ServiceRegistry', timeout=2).read()",
-        ]
-      interval: 5s
-      timeout: 5s
-      retries: 20
-      start_period: 20s
-    restart: unless-stopped

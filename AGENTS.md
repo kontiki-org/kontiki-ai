@@ -1,12 +1,12 @@
 # Agent notes
 
-Read these for the Kontiki version pinned in `stack/baseline`:
+Read these for the Kontiki version pinned in `pyproject.toml`:
 
 - `docs/features.md` — service structure, delegates, RPC, events, tasks
 - `docs/advanced-features.md` — integration testing helpers (`kontiki.testing`)
 
-One directory under `services/` is one package and one image.
-This repository does not deploy a site: no Ansible, no subscription rules, no site secrets.
+This repository is one Kontiki service: one package and one image.
+It does not deploy a site: no Ansible, no subscription rules, no site secrets.
 
 ## Identity
 
@@ -39,3 +39,4 @@ The same outcome expects the same full payload.
 Use `kontiki.testing` (`MockService`, `MockServiceManager`, `MockServiceRunner`).
 Write the Given YAML to a temp file unchanged and start the service with it.
 `Service setup completed` is logged before consumers are bound: after that line, the process must still be alive.
+Integration tests need a broker (`make run-amqp` / `make test`); do not start a real ServiceRegistry.

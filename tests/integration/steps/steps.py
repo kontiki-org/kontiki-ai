@@ -6,7 +6,6 @@ from behave import given, then, when
 from helpers import (
     LOG_DIR,
     logging_file_paths,
-    purge_ai_request_queue,
     start_kontiki_ai,
     wait_service_ready,
 )
@@ -73,13 +72,6 @@ def _build_registry_catalog(contracts):
     return catalog
 
 
-def _queue_planned_responses(context):
-    for item in context.planned_http_responses:
-        context.manager.add_http_response(LLM_HTTP_MOCK_NAME, dict(item))
-    for service, value in context.planned_rpc_returns:
-        context.manager.add_remote_return_value(service, value)
-
-
 @given("the following mesh RPC contracts are available")
 def step_mesh_contracts(context):
     contracts = json.loads(context.text.strip())
@@ -92,8 +84,6 @@ def step_mesh_contracts(context):
 def step_service_running(context):
     config = yaml.safe_load(context.text.strip()) or {}
     context.service_config = config
-    purge_ai_request_queue()
-    _queue_planned_responses(context)
     log_path = LOG_DIR / "kontiki-ai-{}.log".format(int(time.time() * 1000))
     proc, config_path, log_handle = start_kontiki_ai(config, log_path)
     context.service_process = proc
@@ -142,7 +132,7 @@ def step_service_returns(context, service, rpc):
     _ = service
     _ = rpc
     _ = context.text
-    # Return values are pre-queued from the scenario plan.
+    # Return values are preloaded by scenario tags (before_tag).
 
 
 @then("the service sends a {method} request to {url} with the following request")

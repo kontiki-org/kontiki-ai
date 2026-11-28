@@ -1,13 +1,14 @@
 from kontiki.runner import cli
 
+from kontiki_ai import __version__
 from kontiki_ai.service import Service
 
 
 def run():
     cli.run(
         Service,
-        "Kontiki service kontiki-ai.",
-        version="0.1.0",
+        "Kontiki service: LLM runs for the mesh.",
+        version=__version__,
     )
 
 

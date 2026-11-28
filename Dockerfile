@@ -9,8 +9,7 @@ RUN pip install --no-cache-dir -U pip
 
 COPY pyproject.toml README.md setup.cfg ./
 COPY kontiki_ai ./kontiki_ai
-COPY stack ./stack
 
 RUN pip install --no-cache-dir .
 
-CMD ["kontiki-ai", "--config", "/app/stack/kontiki-ai.yaml"]
+CMD ["kontiki-ai"]

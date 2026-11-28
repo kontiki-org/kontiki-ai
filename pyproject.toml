@@ -3,9 +3,9 @@ requires = ["poetry-core"]
 build-backend = "poetry.core.masonry.api"
 
 [tool.poetry]
-name = "kontiki_ai"
+name = "kontiki-ai"
 version = "0.1.0"
-description = "Kontiki service kontiki-ai."
+description = "Kontiki service: LLM runs for the mesh."
 authors = ["Kontiki contributors"]
 readme = "README.md"
 packages = [{ include = "kontiki_ai" }]
@@ -13,7 +13,7 @@ license = "Apache-2.0"
 
 [tool.poetry.dependencies]
 python = ">=3.11,<3.16"
-kontiki = { path = "../../../kontiki", develop = true }
+kontiki = "==2.5.0"
 jsonschema = "^4.0.0"
 litellm = "^1.60.0"
 

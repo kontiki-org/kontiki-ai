@@ -3,7 +3,7 @@ import subprocess
 import tempfile
 import time
 
-from helpers import LOG_DIR, close_log_handle, plan_from_scenario, safe_unlink
+from helpers import LOG_DIR, close_log_handle, safe_unlink
 from kontiki.testing import MockServiceManager, MockServiceRunner
 from mocks import (
     AI_EVENT_CATCHER_NAME,
@@ -18,6 +18,7 @@ from mocks import (
     OrdersMock,
     ServiceRegistryMock,
 )
+from tag_responses import fixture_for_tag
 
 
 def before_all(context):
@@ -46,13 +47,23 @@ def before_all(context):
     context.runner.start()
     if not context.runner.ready_event.wait(timeout=15):
         raise RuntimeError("MockServiceRunner failed to start")
+    context.expected_http_steps = []
+
+
+def before_tag(context, tag):
+    fixture = fixture_for_tag(tag)
+    if not fixture:
+        return
+    for response in fixture.get("http") or []:
+        item = dict(response)
+        context.manager.add_http_response(LLM_HTTP_MOCK_NAME, item)
+        context.expected_http_steps.append(item)
+    for service, value in fixture.get("rpc") or []:
+        context.manager.add_remote_return_value(service, value)
 
 
 def before_scenario(context, scenario):
-    context.manager.clean_http_requests(LLM_HTTP_MOCK_NAME)
-    context.manager.clean_events(AI_EVENT_CATCHER_NAME)
-    context.manager.clean_remote_calls(INVENTORY_NAME)
-    context.manager.clean_remote_calls(ORDERS_NAME)
+    _ = scenario
     context.manager.get_service(SERVICE_REGISTRY_NAME).catalog_store.data = {}
     context.current_dir = tempfile.mkdtemp(prefix="kontiki-ai-")
     context.service_process = None
@@ -65,10 +76,6 @@ def before_scenario(context, scenario):
         INVENTORY_NAME: 0,
         ORDERS_NAME: 0,
     }
-    planned_http, planned_rpc = plan_from_scenario(scenario)
-    context.planned_http_responses = planned_http
-    context.planned_rpc_returns = planned_rpc
-    context.expected_http_steps = list(planned_http)
 
 
 def after_scenario(context, scenario):
@@ -90,6 +97,7 @@ def after_scenario(context, scenario):
     context.manager.clean_events(AI_EVENT_CATCHER_NAME)
     context.manager.clean_remote_calls(INVENTORY_NAME)
     context.manager.clean_remote_calls(ORDERS_NAME)
+    context.expected_http_steps = []
     if context.current_dir is not None:
         shutil.rmtree(context.current_dir, ignore_errors=True)
         context.current_dir = None

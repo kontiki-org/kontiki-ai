@@ -45,7 +45,7 @@ Feature: AI run without tools
               max_run_seconds: 60
       """
 
-  @llm_completion
+  @llm_text_order42
   Scenario: A run completes with the model output and echoes ref
     When I publish the ai.run.requested event with the following payload
       """
@@ -101,7 +101,7 @@ Feature: AI run without tools
       }
       """
 
-  @llm_completion
+  @llm_text_ok
   Scenario: A run without ref still completes
     When I publish the ai.run.requested event with the following payload
       """
@@ -154,7 +154,7 @@ Feature: AI run without tools
       }
       """
 
-  @llm_completion
+  @llm_text_ready
   Scenario: An explicit profile selects that profile model
     When I publish the ai.run.requested event with the following payload
       """

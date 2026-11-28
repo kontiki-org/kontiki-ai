@@ -505,7 +505,7 @@ Feature: AI run tools and mesh gate
       }
       """
 
-  @llm_completion
+  @llm_text_ok
   Scenario: An empty tool allowlist sends no tools to the provider
     When I publish the ai.run.requested event with the following payload
       """
@@ -561,7 +561,7 @@ Feature: AI run tools and mesh gate
       }
       """
 
-  @llm_completion
+  @llm_text_stock_ready
   Scenario: A config description overrides the registry docstring
     When I publish the ai.run.requested event with the following payload
       """

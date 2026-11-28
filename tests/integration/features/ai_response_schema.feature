@@ -40,7 +40,7 @@ Feature: AI run structured response_schema
               max_run_seconds: 60
       """
 
-  @llm_completion
+  @llm_schema_valid
   Scenario: A result matching response_schema completes as an object
     When I publish the ai.run.requested event with the following payload
       """
@@ -138,7 +138,7 @@ Feature: AI run structured response_schema
       }
       """
 
-  @llm_completion
+  @llm_schema_invalid
   Scenario: A result that violates response_schema fails the run
     When I publish the ai.run.requested event with the following payload
       """

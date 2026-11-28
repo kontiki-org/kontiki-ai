@@ -1,46 +1,15 @@
-import asyncio
-import json
 import os
-import re
 import subprocess
 import sys
 import tempfile
 import time
 from pathlib import Path
 
-import aio_pika
 import yaml
 
-SERVICE_DIR = Path(__file__).resolve().parents[2]
-REPO_ROOT = SERVICE_DIR.parents[1]
+REPO_ROOT = Path(__file__).resolve().parents[2]
+SERVICE_ENTRYPOINT = "kontiki_ai.service.Service"
 LOG_DIR = Path("logs/integration")
-AMQP_URL = "amqp://guest:guest@localhost/"
-AI_REQUEST_QUEUE = "kontiki-ai-service.ai.run.requested.queue"
-
-
-def plan_from_scenario(scenario):
-    http_responses = []
-    rpc_returns = []
-    for step in scenario.steps:
-        name = step.name
-        text = step.text.strip() if step.text else ""
-        if "external HTTP API returns status" in name:
-            match = re.search(r"status (\d+)", name)
-            doc = json.loads(text) if text else {}
-            http_responses.append(
-                {
-                    "kind": "status",
-                    "status": int(match.group(1)),
-                    "headers": doc.get("headers") or {},
-                    "body": doc.get("body"),
-                }
-            )
-        elif "exceeds the run time budget" in name:
-            http_responses.append({"kind": "unreachable", "sleep_seconds": 3})
-        elif "service returns the following result for" in name:
-            match = re.search(r"the (\S+) service returns", name)
-            rpc_returns.append((match.group(1), json.loads(text) if text else {}))
-    return http_responses, rpc_returns
 
 
 def write_temp_config(config):
@@ -50,24 +19,6 @@ def write_temp_config(config):
     return config_path
 
 
-def purge_ai_request_queue(amqp_url=AMQP_URL):
-    async def _purge():
-        connection = await aio_pika.connect_robust(amqp_url)
-        try:
-            channel = await connection.channel()
-            try:
-                queue = await channel.declare_queue(
-                    AI_REQUEST_QUEUE, durable=True, passive=True
-                )
-            except Exception:
-                return
-            await queue.purge()
-        finally:
-            await connection.close()
-
-    asyncio.run(_purge())
-
-
 def start_kontiki_ai(config, log_path):
     config_path = write_temp_config(config)
     log_path = Path(log_path)
@@ -75,21 +26,17 @@ def start_kontiki_ai(config, log_path):
     log_handle = open(log_path, "w", encoding="utf-8")
     env = os.environ.copy()
     existing = env.get("PYTHONPATH", "")
-    env["PYTHONPATH"] = os.pathsep.join(
-        [str(SERVICE_DIR), str(REPO_ROOT), existing]
-        if existing
-        else [str(SERVICE_DIR), str(REPO_ROOT)]
+    env["PYTHONPATH"] = (
+        os.pathsep.join([str(REPO_ROOT), existing]) if existing else str(REPO_ROOT)
     )
     proc = subprocess.Popen(
         [
             sys.executable,
-            "-c",
-            (
-                "import sys; "
-                "sys.argv = ['kontiki-ai', '--config', %r]; "
-                "from kontiki_ai.main import run; run()"
-            )
-            % config_path,
+            "-m",
+            "kontiki.runner.__main__",
+            SERVICE_ENTRYPOINT,
+            "--config",
+            config_path,
         ],
         cwd=str(REPO_ROOT),
         env=env,

@@ -1,29 +1,52 @@
-# Family of Kontiki services. See README.md.
+# Kontiki service. See README.md.
 
-PY ?= python3
+PACKAGE ?= kontiki_ai
 
-.PHONY: up run test image fmt lint check down
+export POETRY_VIRTUALENVS_CREATE := true
+export POETRY_VIRTUALENVS_IN_PROJECT := true
 
-up:
-	mkdir -p logs
-	docker compose up -d --wait
+.PHONY: install run-amqp down-amqp test fmt lint check publish
 
-run:
-	$(PY) scripts/dev.py run "$(SERVICE)"
+install:
+	poetry install
+
+# LavinMQ only — Behave owns the registry mock (do not start a real Registry).
+run-amqp:
+	docker compose up -d --wait --wait-timeout 60 lavinmq
+
+down-amqp:
+	docker compose down
 
 test:
-	$(PY) scripts/dev.py test "$(SERVICE)"
-
-image:
-	$(PY) scripts/dev.py image "$(SERVICE)"
+	@if [ -z "$$(find tests/integration -name '*.feature' 2>/dev/null)" ]; then \
+		echo "no features"; \
+	else \
+		$(MAKE) run-amqp; \
+		poetry install; \
+		poetry run behave tests/integration --stop; \
+	fi
 
 fmt:
-	$(PY) scripts/dev.py fmt
+	poetry install
+	poetry run isort $(PACKAGE) tests
+	poetry run black $(PACKAGE) tests
 
 lint:
-	$(PY) scripts/dev.py lint
+	poetry install
+	poetry run flake8 $(PACKAGE) tests
 
 check: fmt lint
 
-down:
-	docker compose down
+# Tag and push the version already set in pyproject.toml.
+# Bump first if needed: poetry version x.y.z && git commit …
+# Actions publishes ghcr.io/<owner>/kontiki-ai:<version>.
+publish:
+	@version=$$(poetry version -s); \
+	printf '%s' "$$version" | grep -Eq '^[0-9]+\.[0-9]+\.[0-9]+$$' || { \
+		echo "pyproject.toml version must be x.y.z, got: $$version" >&2; \
+		exit 1; \
+	}; \
+	echo "Publishing $$version"; \
+	git tag "$$version"; \
+	git push origin HEAD; \
+	git push origin "$$version"
