@@ -11,6 +11,8 @@ Feature: AI run structured response_schema
       kontiki:
         amqp:
           url: amqp://guest:guest@localhost/
+        shutdown:
+          grace_seconds: 1
       logging:
         version: 1
         disable_existing_loggers: false

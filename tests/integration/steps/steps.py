@@ -130,6 +130,22 @@ def step_service_returns(context, service, rpc):
     # Return values are preloaded by scenario tags (before_tag).
 
 
+@when("the {service} service returns the following client error for {rpc}")
+def step_service_client_error(context, service, rpc):
+    _ = service
+    _ = rpc
+    _ = context.text
+    # RpcClientError is preloaded by scenario tags (before_tag).
+
+
+@when("the {service} service returns the following server error for {rpc}")
+def step_service_server_error(context, service, rpc):
+    _ = service
+    _ = rpc
+    _ = context.text
+    # RpcServerError is preloaded by scenario tags (before_tag).
+
+
 @then("the service sends a {method} request to {url} with the following request")
 def step_service_sends_request(context, method, url):
     expected_url = _normalize_url(url)

@@ -5,6 +5,7 @@ import time
 
 import jsonschema
 from kontiki.delegate import ServiceDelegate
+from kontiki.messaging import RpcClientError
 
 from kontiki_ai.llm import assistant_message, chat_completions
 from kontiki_ai.models import AiRunCompleted, AiRunFailed, RunFailed
@@ -137,6 +138,14 @@ class Delegate(ServiceDelegate):
                     False,
                 )
             raise
+        except RpcClientError as exc:
+            logging.warning(
+                "Tool call client error name=%s code=%s", name, exc.code
+            )
+            return (
+                json.dumps({"error": exc.code, "message": exc.message}),
+                True,
+            )
 
     def _final_result(self, content, response_schema):
         if response_schema is None:

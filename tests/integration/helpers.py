@@ -23,6 +23,8 @@ def start_kontiki_ai(config, log_path):
     config_path = write_temp_config(config)
     log_path = Path(log_path)
     log_path.parent.mkdir(parents=True, exist_ok=True)
+    for path in logging_file_paths(config):
+        safe_unlink(path)
     log_handle = open(log_path, "w", encoding="utf-8")
     env = os.environ.copy()
     existing = env.get("PYTHONPATH", "")

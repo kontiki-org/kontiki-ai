@@ -101,8 +101,8 @@ def after_scenario(context, scenario):
     if context.current_dir is not None:
         shutil.rmtree(context.current_dir, ignore_errors=True)
         context.current_dir = None
-    # Let in-flight LiteLLM/HTTP from a killed process settle before the next scenario.
-    time.sleep(0.5)
+    # Let in-flight unreachable/HTTP from a killed process finish before the next scenario.
+    time.sleep(2)
 
 
 def after_all(context):

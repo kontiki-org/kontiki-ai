@@ -10,6 +10,8 @@ Feature: AI run without tools
       kontiki:
         amqp:
           url: amqp://guest:guest@localhost/
+        shutdown:
+          grace_seconds: 1
       logging:
         version: 1
         disable_existing_loggers: false
@@ -276,5 +278,73 @@ Feature: AI run without tools
         "ref": "order-99",
         "code": "RUN_FAILED",
         "message": "upstream failed"
+      }
+      """
+
+  @llm_content_blocks
+  Scenario: A content list with thinking blocks is flattened to text
+    When I publish the ai.run.requested event with the following payload
+      """
+      {
+        "ref": "blocks-1",
+        "instructions": "Reply briefly.",
+        "input": {
+          "ping": true
+        }
+      }
+      """
+    Then the service sends a POST request to http://127.0.0.1:11434/v1/chat/completions with the following request
+      """
+      {
+        "model": "qwen2.5",
+        "messages": [
+          {
+            "role": "system",
+            "content": "Reply briefly."
+          },
+          {
+            "role": "user",
+            "content": "{\"ping\": true}"
+          }
+        ]
+      }
+      """
+    When the external HTTP API returns status 200 for POST http://127.0.0.1:11434/v1/chat/completions with the following response
+      """
+      {
+        "headers": {},
+        "body": {
+          "id": "chatcmpl-blocks-1",
+          "choices": [
+            {
+              "index": 0,
+              "message": {
+                "role": "assistant",
+                "content": [
+                  {
+                    "type": "thinking",
+                    "thinking": "internal reasoning"
+                  },
+                  {
+                    "type": "text",
+                    "text": "Hello "
+                  },
+                  {
+                    "type": "text",
+                    "text": "world"
+                  }
+                ]
+              },
+              "finish_reason": "stop"
+            }
+          ]
+        }
+      }
+      """
+    Then the service publishes the ai.run.completed event with the following payload
+      """
+      {
+        "ref": "blocks-1",
+        "result": "Hello world"
       }
       """

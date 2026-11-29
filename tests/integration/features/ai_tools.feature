@@ -43,6 +43,8 @@ Feature: AI run tools and mesh gate
       kontiki:
         amqp:
           url: amqp://guest:guest@localhost/
+        shutdown:
+          grace_seconds: 1
       logging:
         version: 1
         disable_existing_loggers: false
@@ -655,5 +657,550 @@ Feature: AI run tools and mesh gate
         "ref": "broken-1",
         "code": "TOOL_UNRESOLVED",
         "message": "Unknown entrypoint: inventory.missing_rpc"
+      }
+      """
+
+  @llm_content_blocks_tool
+  Scenario: Thinking content blocks are dropped before the tool loop continues
+    When I publish the ai.run.requested event with the following payload
+      """
+      {
+        "ref": "blocks-tool-1",
+        "profile": "ops_agent",
+        "instructions": "How many units of SKU-9 are in stock?",
+        "input": {
+          "sku": "SKU-9"
+        }
+      }
+      """
+    Then the service sends a POST request to http://127.0.0.1:11434/v1/chat/completions with the following request
+      """
+      {
+        "model": "qwen2.5",
+        "messages": [
+          {
+            "role": "system",
+            "content": "How many units of SKU-9 are in stock?"
+          },
+          {
+            "role": "user",
+            "content": "{\"sku\": \"SKU-9\"}"
+          }
+        ],
+        "tools": [
+          {
+            "type": "function",
+            "function": {
+              "name": "inventory.get_stock",
+              "description": "Return stock quantity for a SKU",
+              "parameters": {
+                "type": "object",
+                "properties": {
+                  "sku": {
+                    "type": "string"
+                  }
+                },
+                "required": [
+                  "sku"
+                ]
+              }
+            }
+          },
+          {
+            "type": "function",
+            "function": {
+              "name": "orders.get_order",
+              "description": "Return an order by id",
+              "parameters": {
+                "type": "object",
+                "properties": {
+                  "order_id": {
+                    "type": "string"
+                  }
+                },
+                "required": [
+                  "order_id"
+                ]
+              }
+            }
+          }
+        ]
+      }
+      """
+    When the external HTTP API returns status 200 for POST http://127.0.0.1:11434/v1/chat/completions with the following response
+      """
+      {
+        "headers": {},
+        "body": {
+          "id": "chatcmpl-blocks-tool-1",
+          "choices": [
+            {
+              "index": 0,
+              "message": {
+                "role": "assistant",
+                "content": [
+                  {
+                    "type": "thinking",
+                    "thinking": "I should call get_stock"
+                  },
+                  {
+                    "type": "text",
+                    "text": "Looking up stock."
+                  }
+                ],
+                "tool_calls": [
+                  {
+                    "id": "call_blocks",
+                    "type": "function",
+                    "function": {
+                      "name": "inventory.get_stock",
+                      "arguments": "{\"sku\": \"SKU-9\"}"
+                    }
+                  }
+                ]
+              },
+              "finish_reason": "tool_calls"
+            }
+          ]
+        }
+      }
+      """
+    Then the service calls the get_stock method on inventory with the following parameters
+      """
+      {
+        "sku": "SKU-9"
+      }
+      """
+    When the inventory service returns the following result for get_stock
+      """
+      {
+        "sku": "SKU-9",
+        "quantity": 4
+      }
+      """
+    Then the service sends a POST request to http://127.0.0.1:11434/v1/chat/completions with the following request
+      """
+      {
+        "model": "qwen2.5",
+        "messages": [
+          {
+            "role": "system",
+            "content": "How many units of SKU-9 are in stock?"
+          },
+          {
+            "role": "user",
+            "content": "{\"sku\": \"SKU-9\"}"
+          },
+          {
+            "role": "assistant",
+            "content": "Looking up stock.",
+            "tool_calls": [
+              {
+                "id": "call_blocks",
+                "type": "function",
+                "function": {
+                  "name": "inventory.get_stock",
+                  "arguments": "{\"sku\": \"SKU-9\"}"
+                }
+              }
+            ]
+          },
+          {
+            "role": "tool",
+            "tool_call_id": "call_blocks",
+            "content": "{\"sku\": \"SKU-9\", \"quantity\": 4}"
+          }
+        ],
+        "tools": [
+          {
+            "type": "function",
+            "function": {
+              "name": "inventory.get_stock",
+              "description": "Return stock quantity for a SKU",
+              "parameters": {
+                "type": "object",
+                "properties": {
+                  "sku": {
+                    "type": "string"
+                  }
+                },
+                "required": [
+                  "sku"
+                ]
+              }
+            }
+          },
+          {
+            "type": "function",
+            "function": {
+              "name": "orders.get_order",
+              "description": "Return an order by id",
+              "parameters": {
+                "type": "object",
+                "properties": {
+                  "order_id": {
+                    "type": "string"
+                  }
+                },
+                "required": [
+                  "order_id"
+                ]
+              }
+            }
+          }
+        ]
+      }
+      """
+    When the external HTTP API returns status 200 for POST http://127.0.0.1:11434/v1/chat/completions with the following response
+      """
+      {
+        "headers": {},
+        "body": {
+          "id": "chatcmpl-blocks-tool-2",
+          "choices": [
+            {
+              "index": 0,
+              "message": {
+                "role": "assistant",
+                "content": "SKU-9 has 4 units in stock."
+              },
+              "finish_reason": "stop"
+            }
+          ]
+        }
+      }
+      """
+    Then the service publishes the ai.run.completed event with the following payload
+      """
+      {
+        "ref": "blocks-tool-1",
+        "result": "SKU-9 has 4 units in stock."
+      }
+      """
+
+  @llm_rpc_client_error
+  Scenario: An RPC client error is returned to the model and the run continues
+    When I publish the ai.run.requested event with the following payload
+      """
+      {
+        "ref": "rpc-client-1",
+        "profile": "ops_agent",
+        "instructions": "How many units of SKU-9 are in stock?",
+        "input": {
+          "sku": "SKU-9"
+        }
+      }
+      """
+    Then the service sends a POST request to http://127.0.0.1:11434/v1/chat/completions with the following request
+      """
+      {
+        "model": "qwen2.5",
+        "messages": [
+          {
+            "role": "system",
+            "content": "How many units of SKU-9 are in stock?"
+          },
+          {
+            "role": "user",
+            "content": "{\"sku\": \"SKU-9\"}"
+          }
+        ],
+        "tools": [
+          {
+            "type": "function",
+            "function": {
+              "name": "inventory.get_stock",
+              "description": "Return stock quantity for a SKU",
+              "parameters": {
+                "type": "object",
+                "properties": {
+                  "sku": {
+                    "type": "string"
+                  }
+                },
+                "required": [
+                  "sku"
+                ]
+              }
+            }
+          },
+          {
+            "type": "function",
+            "function": {
+              "name": "orders.get_order",
+              "description": "Return an order by id",
+              "parameters": {
+                "type": "object",
+                "properties": {
+                  "order_id": {
+                    "type": "string"
+                  }
+                },
+                "required": [
+                  "order_id"
+                ]
+              }
+            }
+          }
+        ]
+      }
+      """
+    When the external HTTP API returns status 200 for POST http://127.0.0.1:11434/v1/chat/completions with the following response
+      """
+      {
+        "headers": {},
+        "body": {
+          "id": "chatcmpl-rpc-client-1",
+          "choices": [
+            {
+              "index": 0,
+              "message": {
+                "role": "assistant",
+                "content": null,
+                "tool_calls": [
+                  {
+                    "id": "call_rpc_client",
+                    "type": "function",
+                    "function": {
+                      "name": "inventory.get_stock",
+                      "arguments": "{\"sku\": \"SKU-9\"}"
+                    }
+                  }
+                ]
+              },
+              "finish_reason": "tool_calls"
+            }
+          ]
+        }
+      }
+      """
+    Then the service calls the get_stock method on inventory with the following parameters
+      """
+      {
+        "sku": "SKU-9"
+      }
+      """
+    When the inventory service returns the following client error for get_stock
+      """
+      {
+        "code": "INVALID_PATH",
+        "message": "Invalid path."
+      }
+      """
+    Then the service sends a POST request to http://127.0.0.1:11434/v1/chat/completions with the following request
+      """
+      {
+        "model": "qwen2.5",
+        "messages": [
+          {
+            "role": "system",
+            "content": "How many units of SKU-9 are in stock?"
+          },
+          {
+            "role": "user",
+            "content": "{\"sku\": \"SKU-9\"}"
+          },
+          {
+            "role": "assistant",
+            "content": null,
+            "tool_calls": [
+              {
+                "id": "call_rpc_client",
+                "type": "function",
+                "function": {
+                  "name": "inventory.get_stock",
+                  "arguments": "{\"sku\": \"SKU-9\"}"
+                }
+              }
+            ]
+          },
+          {
+            "role": "tool",
+            "tool_call_id": "call_rpc_client",
+            "content": "{\"error\": \"INVALID_PATH\", \"message\": \"Invalid path.\"}"
+          }
+        ],
+        "tools": [
+          {
+            "type": "function",
+            "function": {
+              "name": "inventory.get_stock",
+              "description": "Return stock quantity for a SKU",
+              "parameters": {
+                "type": "object",
+                "properties": {
+                  "sku": {
+                    "type": "string"
+                  }
+                },
+                "required": [
+                  "sku"
+                ]
+              }
+            }
+          },
+          {
+            "type": "function",
+            "function": {
+              "name": "orders.get_order",
+              "description": "Return an order by id",
+              "parameters": {
+                "type": "object",
+                "properties": {
+                  "order_id": {
+                    "type": "string"
+                  }
+                },
+                "required": [
+                  "order_id"
+                ]
+              }
+            }
+          }
+        ]
+      }
+      """
+    When the external HTTP API returns status 200 for POST http://127.0.0.1:11434/v1/chat/completions with the following response
+      """
+      {
+        "headers": {},
+        "body": {
+          "id": "chatcmpl-rpc-client-2",
+          "choices": [
+            {
+              "index": 0,
+              "message": {
+                "role": "assistant",
+                "content": "The stock lookup failed for that path."
+              },
+              "finish_reason": "stop"
+            }
+          ]
+        }
+      }
+      """
+    Then the service publishes the ai.run.completed event with the following payload
+      """
+      {
+        "ref": "rpc-client-1",
+        "result": "The stock lookup failed for that path."
+      }
+      """
+
+  @llm_rpc_server_error
+  Scenario: An RPC server error fails the run
+    When I publish the ai.run.requested event with the following payload
+      """
+      {
+        "ref": "rpc-server-1",
+        "profile": "ops_agent",
+        "instructions": "How many units of SKU-9 are in stock?",
+        "input": {
+          "sku": "SKU-9"
+        }
+      }
+      """
+    Then the service sends a POST request to http://127.0.0.1:11434/v1/chat/completions with the following request
+      """
+      {
+        "model": "qwen2.5",
+        "messages": [
+          {
+            "role": "system",
+            "content": "How many units of SKU-9 are in stock?"
+          },
+          {
+            "role": "user",
+            "content": "{\"sku\": \"SKU-9\"}"
+          }
+        ],
+        "tools": [
+          {
+            "type": "function",
+            "function": {
+              "name": "inventory.get_stock",
+              "description": "Return stock quantity for a SKU",
+              "parameters": {
+                "type": "object",
+                "properties": {
+                  "sku": {
+                    "type": "string"
+                  }
+                },
+                "required": [
+                  "sku"
+                ]
+              }
+            }
+          },
+          {
+            "type": "function",
+            "function": {
+              "name": "orders.get_order",
+              "description": "Return an order by id",
+              "parameters": {
+                "type": "object",
+                "properties": {
+                  "order_id": {
+                    "type": "string"
+                  }
+                },
+                "required": [
+                  "order_id"
+                ]
+              }
+            }
+          }
+        ]
+      }
+      """
+    When the external HTTP API returns status 200 for POST http://127.0.0.1:11434/v1/chat/completions with the following response
+      """
+      {
+        "headers": {},
+        "body": {
+          "id": "chatcmpl-rpc-server-1",
+          "choices": [
+            {
+              "index": 0,
+              "message": {
+                "role": "assistant",
+                "content": null,
+                "tool_calls": [
+                  {
+                    "id": "call_rpc_server",
+                    "type": "function",
+                    "function": {
+                      "name": "inventory.get_stock",
+                      "arguments": "{\"sku\": \"SKU-9\"}"
+                    }
+                  }
+                ]
+              },
+              "finish_reason": "tool_calls"
+            }
+          ]
+        }
+      }
+      """
+    Then the service calls the get_stock method on inventory with the following parameters
+      """
+      {
+        "sku": "SKU-9"
+      }
+      """
+    When the inventory service returns the following server error for get_stock
+      """
+      {
+        "code": "INTERNAL_ERROR",
+        "message": "store unavailable"
+      }
+      """
+    Then the service publishes the ai.run.failed event with the following payload
+      """
+      {
+        "ref": "rpc-server-1",
+        "code": "RUN_FAILED",
+        "message": "get_stock [INTERNAL_ERROR]: store unavailable"
       }
       """

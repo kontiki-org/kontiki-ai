@@ -2,7 +2,7 @@ import asyncio
 
 from aiohttp import web
 from kontiki.delegate import ServiceDelegate
-from kontiki.messaging import on_event, rpc
+from kontiki.messaging import on_event, rpc, rpc_error
 from kontiki.testing import MockService
 from kontiki.testing.delegates.event_manager import EventManager
 from kontiki.testing.delegates.http_manager import HttpManager
@@ -90,6 +90,15 @@ class ServiceRegistryMock(MockService):
         return self.catalog_store.data
 
 
+def _rpc_result(manager):
+    value = manager.get_return_value()
+    if isinstance(value, BaseException):
+        raise value
+    if isinstance(value, dict) and value.get("__rpc_client_error__"):
+        return rpc_error(value["code"], value["message"])
+    return value
+
+
 class InventoryMock(MockService):
     name = INVENTORY_NAME
     remote_call_manager = RpcManager()
@@ -98,7 +107,7 @@ class InventoryMock(MockService):
     async def get_stock(self, sku: str):
         """Return stock quantity for a SKU"""
         self.remote_call_manager.store_call_args(sku=sku)
-        return self.remote_call_manager.get_return_value()
+        return _rpc_result(self.remote_call_manager)
 
 
 class OrdersMock(MockService):
@@ -109,9 +118,9 @@ class OrdersMock(MockService):
     async def get_order(self, order_id: str):
         """Return an order by id"""
         self.remote_call_manager.store_call_args(order_id=order_id)
-        return self.remote_call_manager.get_return_value()
+        return _rpc_result(self.remote_call_manager)
 
     @rpc
     async def cancel(self, order_id: str):
         self.remote_call_manager.store_call_args(order_id=order_id)
-        return self.remote_call_manager.get_return_value()
+        return _rpc_result(self.remote_call_manager)

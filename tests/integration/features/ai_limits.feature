@@ -29,6 +29,8 @@ Feature: AI run execution limits
       kontiki:
         amqp:
           url: amqp://guest:guest@localhost/
+        shutdown:
+          grace_seconds: 1
       logging:
         version: 1
         disable_existing_loggers: false
