@@ -9,18 +9,27 @@ from kontiki.messaging import RpcClientError
 
 from kontiki_ai.llm import assistant_message, chat_completions
 from kontiki_ai.models import AiRunCompleted, AiRunFailed, RunFailed
-from kontiki_ai.tools import load_profile_tools, parse_tool_name
+from kontiki_ai.tools import (
+    load_profile_tools,
+    parse_tool_name,
+    validate_tool_arguments,
+)
 
 
 class Delegate(ServiceDelegate):
     async def run(self, request, messenger):
+        # Drive one AI run end-to-end: profile → agent loop → terminal event.
         ref = request.ref
         profile = None
         try:
             profile = self._resolve_profile(request.profile)
-            tools, allowlist = await load_profile_tools(messenger, profile)
+            tools, allowlist, argument_schemas = await load_profile_tools(
+                messenger, profile
+            )
             result = await asyncio.wait_for(
-                self._agent_loop(request, profile, tools, allowlist, messenger),
+                self._agent_loop(
+                    request, profile, tools, allowlist, argument_schemas, messenger
+                ),
                 timeout=profile.max_run_seconds,
             )
             await self._publish_completed(messenger, ref, result)
@@ -35,6 +44,7 @@ class Delegate(ServiceDelegate):
         except RunFailed as exc:
             await self._publish_failed(messenger, ref, exc.code, exc.message)
         except Exception as exc:
+            # Unexpected failures still emit ai.run.failed, then re-raise for ops.
             await self._publish_failed(messenger, ref, "RUN_FAILED", str(exc))
             raise
 
@@ -46,7 +56,10 @@ class Delegate(ServiceDelegate):
             raise RunFailed("PROFILE_UNKNOWN", f"Unknown profile: {name}")
         return profile
 
-    async def _agent_loop(self, request, profile, tools, allowlist, messenger):
+    async def _agent_loop(
+        self, request, profile, tools, allowlist, argument_schemas, messenger
+    ):
+        # LLM turns until a final answer (no tool_calls) or a hard limit trips.
         messages = [
             {
                 "role": "system",
@@ -77,6 +90,7 @@ class Delegate(ServiceDelegate):
                     },
                 }
 
+            # Cap each completion by the run's remaining wall-clock budget.
             remaining = deadline - time.monotonic()
             if remaining <= 0:
                 raise asyncio.TimeoutError()
@@ -96,7 +110,7 @@ class Delegate(ServiceDelegate):
                         f"Tool call limit exceeded: {profile.max_tool_calls}",
                     )
                 content, counted = await self._execute_tool_call(
-                    call, allowlist, messenger
+                    call, allowlist, argument_schemas, messenger
                 )
                 if counted:
                     tool_calls_used += 1
@@ -108,7 +122,8 @@ class Delegate(ServiceDelegate):
                     }
                 )
 
-    async def _execute_tool_call(self, call, allowlist, messenger):
+    async def _execute_tool_call(self, call, allowlist, argument_schemas, messenger):
+        # Returns (tool message content, whether this call counts toward the budget).
         function = call.get("function") or {}
         name = function.get("name")
         try:
@@ -122,11 +137,13 @@ class Delegate(ServiceDelegate):
                 kwargs = arguments
             if not isinstance(kwargs, dict):
                 raise RunFailed("RUN_FAILED", f"Invalid tool arguments for {name}")
+            validate_tool_arguments(argument_schemas[(service, rpc)], kwargs)
             logging.info("Tool call allowed service=%s rpc=%s", service, rpc)
             result = await messenger.call(service, rpc, **kwargs)
             return json.dumps(result), True
         except RunFailed as exc:
             if exc.code == "TOOL_NOT_ALLOWED":
+                # Refuse quietly to the model; do not spend a tool-call slot.
                 logging.warning("Tool call refused name=%s", name)
                 return (
                     json.dumps(
@@ -137,17 +154,32 @@ class Delegate(ServiceDelegate):
                     ),
                     False,
                 )
+            if exc.code == "INVALID_ARGUMENT":
+                logging.warning(
+                    "Tool call rejected invalid arguments name=%s message=%s",
+                    name,
+                    exc.message,
+                )
+                return (
+                    json.dumps(
+                        {
+                            "error": "INVALID_ARGUMENT",
+                            "message": exc.message,
+                        }
+                    ),
+                    True,
+                )
             raise
         except RpcClientError as exc:
-            logging.warning(
-                "Tool call client error name=%s code=%s", name, exc.code
-            )
+            # Peer RPC errors are fed back as tool output and still count.
+            logging.warning("Tool call client error name=%s code=%s", name, exc.code)
             return (
                 json.dumps({"error": exc.code, "message": exc.message}),
                 True,
             )
 
     def _final_result(self, content, response_schema):
+        # When a schema is set, parse and validate before treating the run as done.
         if response_schema is None:
             return content
         try:
@@ -174,7 +206,5 @@ class Delegate(ServiceDelegate):
     async def _publish_failed(self, messenger, ref, code, message):
         payload = AiRunFailed(ref=ref, code=code, message=message)
         body = payload.model_dump(exclude_none=True)
-        logging.warning(
-            "AI run failed ref=%s code=%s message=%s", ref, code, message
-        )
+        logging.warning("AI run failed ref=%s code=%s message=%s", ref, code, message)
         await messenger.publish("ai.run.failed", body)

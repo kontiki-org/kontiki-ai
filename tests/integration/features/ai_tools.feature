@@ -507,6 +507,400 @@ Feature: AI run tools and mesh gate
       }
       """
 
+  @llm_invalid_arg_missing_then_text
+  Scenario: A tool_call with a missing required argument is refused locally
+    When I publish the ai.run.requested event with the following payload
+      """
+      {
+        "ref": "arg-missing-1",
+        "profile": "ops_agent",
+        "instructions": "How many units of SKU-9 are in stock?",
+        "input": {
+          "sku": "SKU-9"
+        }
+      }
+      """
+    Then the service sends a POST request to http://127.0.0.1:11434/v1/chat/completions with the following request
+      """
+      {
+        "model": "qwen2.5",
+        "messages": [
+          {
+            "role": "system",
+            "content": "How many units of SKU-9 are in stock?"
+          },
+          {
+            "role": "user",
+            "content": "{\"sku\": \"SKU-9\"}"
+          }
+        ],
+        "tools": [
+          {
+            "type": "function",
+            "function": {
+              "name": "inventory.get_stock",
+              "description": "Return stock quantity for a SKU",
+              "parameters": {
+                "type": "object",
+                "properties": {
+                  "sku": {
+                    "type": "string"
+                  }
+                },
+                "required": [
+                  "sku"
+                ]
+              }
+            }
+          },
+          {
+            "type": "function",
+            "function": {
+              "name": "orders.get_order",
+              "description": "Return an order by id",
+              "parameters": {
+                "type": "object",
+                "properties": {
+                  "order_id": {
+                    "type": "string"
+                  }
+                },
+                "required": [
+                  "order_id"
+                ]
+              }
+            }
+          }
+        ]
+      }
+      """
+    When the external HTTP API returns status 200 for POST http://127.0.0.1:11434/v1/chat/completions with the following response
+      """
+      {
+        "headers": {},
+        "body": {
+          "id": "chatcmpl-arg-missing-1",
+          "choices": [
+            {
+              "index": 0,
+              "message": {
+                "role": "assistant",
+                "content": null,
+                "tool_calls": [
+                  {
+                    "id": "call_arg_missing",
+                    "type": "function",
+                    "function": {
+                      "name": "inventory.get_stock",
+                      "arguments": "{}"
+                    }
+                  }
+                ]
+              },
+              "finish_reason": "tool_calls"
+            }
+          ]
+        }
+      }
+      """
+    Then the service does not call any RPC
+    Then the service sends a POST request to http://127.0.0.1:11434/v1/chat/completions with the following request
+      """
+      {
+        "model": "qwen2.5",
+        "messages": [
+          {
+            "role": "system",
+            "content": "How many units of SKU-9 are in stock?"
+          },
+          {
+            "role": "user",
+            "content": "{\"sku\": \"SKU-9\"}"
+          },
+          {
+            "role": "assistant",
+            "content": null,
+            "tool_calls": [
+              {
+                "id": "call_arg_missing",
+                "type": "function",
+                "function": {
+                  "name": "inventory.get_stock",
+                  "arguments": "{}"
+                }
+              }
+            ]
+          },
+          {
+            "role": "tool",
+            "tool_call_id": "call_arg_missing",
+            "content": "{\"error\": \"INVALID_ARGUMENT\", \"message\": \"Missing required argument: sku\"}"
+          }
+        ],
+        "tools": [
+          {
+            "type": "function",
+            "function": {
+              "name": "inventory.get_stock",
+              "description": "Return stock quantity for a SKU",
+              "parameters": {
+                "type": "object",
+                "properties": {
+                  "sku": {
+                    "type": "string"
+                  }
+                },
+                "required": [
+                  "sku"
+                ]
+              }
+            }
+          },
+          {
+            "type": "function",
+            "function": {
+              "name": "orders.get_order",
+              "description": "Return an order by id",
+              "parameters": {
+                "type": "object",
+                "properties": {
+                  "order_id": {
+                    "type": "string"
+                  }
+                },
+                "required": [
+                  "order_id"
+                ]
+              }
+            }
+          }
+        ]
+      }
+      """
+    When the external HTTP API returns status 200 for POST http://127.0.0.1:11434/v1/chat/completions with the following response
+      """
+      {
+        "headers": {},
+        "body": {
+          "id": "chatcmpl-arg-missing-2",
+          "choices": [
+            {
+              "index": 0,
+              "message": {
+                "role": "assistant",
+                "content": "I need a SKU to look up stock."
+              },
+              "finish_reason": "stop"
+            }
+          ]
+        }
+      }
+      """
+    Then the service publishes the ai.run.completed event with the following payload
+      """
+      {
+        "ref": "arg-missing-1",
+        "result": "I need a SKU to look up stock."
+      }
+      """
+
+  @llm_invalid_arg_unknown_then_text
+  Scenario: A tool_call with an unknown argument is refused locally
+    When I publish the ai.run.requested event with the following payload
+      """
+      {
+        "ref": "arg-unknown-1",
+        "profile": "ops_agent",
+        "instructions": "How many units of SKU-9 are in stock?",
+        "input": {
+          "sku": "SKU-9"
+        }
+      }
+      """
+    Then the service sends a POST request to http://127.0.0.1:11434/v1/chat/completions with the following request
+      """
+      {
+        "model": "qwen2.5",
+        "messages": [
+          {
+            "role": "system",
+            "content": "How many units of SKU-9 are in stock?"
+          },
+          {
+            "role": "user",
+            "content": "{\"sku\": \"SKU-9\"}"
+          }
+        ],
+        "tools": [
+          {
+            "type": "function",
+            "function": {
+              "name": "inventory.get_stock",
+              "description": "Return stock quantity for a SKU",
+              "parameters": {
+                "type": "object",
+                "properties": {
+                  "sku": {
+                    "type": "string"
+                  }
+                },
+                "required": [
+                  "sku"
+                ]
+              }
+            }
+          },
+          {
+            "type": "function",
+            "function": {
+              "name": "orders.get_order",
+              "description": "Return an order by id",
+              "parameters": {
+                "type": "object",
+                "properties": {
+                  "order_id": {
+                    "type": "string"
+                  }
+                },
+                "required": [
+                  "order_id"
+                ]
+              }
+            }
+          }
+        ]
+      }
+      """
+    When the external HTTP API returns status 200 for POST http://127.0.0.1:11434/v1/chat/completions with the following response
+      """
+      {
+        "headers": {},
+        "body": {
+          "id": "chatcmpl-arg-unknown-1",
+          "choices": [
+            {
+              "index": 0,
+              "message": {
+                "role": "assistant",
+                "content": null,
+                "tool_calls": [
+                  {
+                    "id": "call_arg_unknown",
+                    "type": "function",
+                    "function": {
+                      "name": "inventory.get_stock",
+                      "arguments": "{\"sku\": \"SKU-9\", \"limit\": 10}"
+                    }
+                  }
+                ]
+              },
+              "finish_reason": "tool_calls"
+            }
+          ]
+        }
+      }
+      """
+    Then the service does not call any RPC
+    Then the service sends a POST request to http://127.0.0.1:11434/v1/chat/completions with the following request
+      """
+      {
+        "model": "qwen2.5",
+        "messages": [
+          {
+            "role": "system",
+            "content": "How many units of SKU-9 are in stock?"
+          },
+          {
+            "role": "user",
+            "content": "{\"sku\": \"SKU-9\"}"
+          },
+          {
+            "role": "assistant",
+            "content": null,
+            "tool_calls": [
+              {
+                "id": "call_arg_unknown",
+                "type": "function",
+                "function": {
+                  "name": "inventory.get_stock",
+                  "arguments": "{\"sku\": \"SKU-9\", \"limit\": 10}"
+                }
+              }
+            ]
+          },
+          {
+            "role": "tool",
+            "tool_call_id": "call_arg_unknown",
+            "content": "{\"error\": \"INVALID_ARGUMENT\", \"message\": \"Unknown argument: limit\"}"
+          }
+        ],
+        "tools": [
+          {
+            "type": "function",
+            "function": {
+              "name": "inventory.get_stock",
+              "description": "Return stock quantity for a SKU",
+              "parameters": {
+                "type": "object",
+                "properties": {
+                  "sku": {
+                    "type": "string"
+                  }
+                },
+                "required": [
+                  "sku"
+                ]
+              }
+            }
+          },
+          {
+            "type": "function",
+            "function": {
+              "name": "orders.get_order",
+              "description": "Return an order by id",
+              "parameters": {
+                "type": "object",
+                "properties": {
+                  "order_id": {
+                    "type": "string"
+                  }
+                },
+                "required": [
+                  "order_id"
+                ]
+              }
+            }
+          }
+        ]
+      }
+      """
+    When the external HTTP API returns status 200 for POST http://127.0.0.1:11434/v1/chat/completions with the following response
+      """
+      {
+        "headers": {},
+        "body": {
+          "id": "chatcmpl-arg-unknown-2",
+          "choices": [
+            {
+              "index": 0,
+              "message": {
+                "role": "assistant",
+                "content": "Stock lookup does not take a limit."
+              },
+              "finish_reason": "stop"
+            }
+          ]
+        }
+      }
+      """
+    Then the service publishes the ai.run.completed event with the following payload
+      """
+      {
+        "ref": "arg-unknown-1",
+        "result": "Stock lookup does not take a limit."
+      }
+      """
+
   @llm_text_ok
   Scenario: An empty tool allowlist sends no tools to the provider
     When I publish the ai.run.requested event with the following payload

@@ -5,15 +5,35 @@ import litellm
 
 from kontiki_ai.models import RunFailed
 
-_TIMEOUT_ERRORS = frozenset(
-    {"Timeout", "APITimeoutError", "ReadTimeout", "ConnectTimeout"}
-)
+# --------------------------------------------------------
+# LLM chat completions for AI agent runs.
+# --------------------------------------------------------
 
 
 async def chat_completions(profile, body, timeout):
     if profile.base_url:
         return await _openai_compatible_chat(profile, body, timeout)
     return await _litellm_chat(profile, body, timeout)
+
+
+def assistant_message(completion):
+    choices = completion.get("choices") or []
+    if not choices:
+        raise RunFailed("RUN_FAILED", "LLM response has no choices")
+    message = choices[0].get("message")
+    if not isinstance(message, dict):
+        raise RunFailed("RUN_FAILED", "LLM response has no message")
+    return _normalize_assistant_message(message)
+
+
+# --------------------------------------------------------
+# Internal
+# --------------------------------------------------------
+
+
+_TIMEOUT_ERRORS = frozenset(
+    {"Timeout", "APITimeoutError", "ReadTimeout", "ConnectTimeout"}
+)
 
 
 async def _openai_compatible_chat(profile, body, timeout):
@@ -80,16 +100,6 @@ async def _litellm_chat(profile, body, timeout):
     data = _as_dict(response)
     _flatten_choice_contents(data)
     return data
-
-
-def assistant_message(completion):
-    choices = completion.get("choices") or []
-    if not choices:
-        raise RunFailed("RUN_FAILED", "LLM response has no choices")
-    message = choices[0].get("message")
-    if not isinstance(message, dict):
-        raise RunFailed("RUN_FAILED", "LLM response has no message")
-    return _normalize_assistant_message(message)
 
 
 def _flatten_choice_contents(completion):

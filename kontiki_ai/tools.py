@@ -4,9 +4,51 @@ from kontiki.registry.client.proxy import ServiceRegistryProxy
 
 from kontiki_ai.models import RunFailed
 
+# --------------------------------------------------------
+# Tools for AI agents to use when calling external services.
+# --------------------------------------------------------
 
-def tool_name(service, rpc):
-    return f"{service}.{rpc}"
+
+async def load_profile_tools(messenger, profile):
+    if not profile.tools:
+        return [], set(), {}
+
+    registry = ServiceRegistryProxy(messenger)
+    services = await registry.get_services()
+    openai_tools = []
+    allowlist = set()
+    argument_schemas = {}
+
+    for item in profile.tools:
+        entry = _find_rpc_entrypoint(services, item.service, item.rpc)
+        if entry is None:
+            raise RunFailed(
+                "TOOL_UNRESOLVED",
+                f"Unknown entrypoint: {item.service}.{item.rpc}",
+            )
+        allowlist.add((item.service, item.rpc))
+        entry = dict(entry)
+        entry["_service"] = item.service
+        entry["_rpc"] = item.rpc
+        parameters = _openai_parameters(entry.get("parameters"))
+        argument_schemas[(item.service, item.rpc)] = parameters
+        openai_tools.append(
+            {
+                "type": "function",
+                "function": {
+                    "name": _tool_name(item.service, item.rpc),
+                    "description": _tool_description(entry, item.description),
+                    "parameters": parameters,
+                },
+            }
+        )
+
+    logging.info(
+        "Loaded %s tools for profile allowlist size=%s",
+        len(openai_tools),
+        len(allowlist),
+    )
+    return openai_tools, allowlist, argument_schemas
 
 
 def parse_tool_name(name):
@@ -18,7 +60,28 @@ def parse_tool_name(name):
     return service, rpc
 
 
-def openai_parameters(parameters):
+def validate_tool_arguments(schema, kwargs):
+    required = schema.get("required") or []
+    for name in required:
+        if name not in kwargs:
+            raise RunFailed("INVALID_ARGUMENT", f"Missing required argument: {name}")
+
+    properties = schema.get("properties") or {}
+    for name in kwargs:
+        if name not in properties:
+            raise RunFailed("INVALID_ARGUMENT", f"Unknown argument: {name}")
+
+
+# --------------------------------------------------------
+# Internal
+# --------------------------------------------------------
+
+
+def _tool_name(service, rpc):
+    return f"{service}.{rpc}"
+
+
+def _openai_parameters(parameters):
     properties = {}
     required = []
     for entry in parameters or []:
@@ -35,52 +98,13 @@ def openai_parameters(parameters):
     return schema
 
 
-def tool_description(entry, override):
+def _tool_description(entry, override):
     if override is not None:
         return override
     description = entry.get("description")
     if description:
         return description
-    return tool_name(entry["_service"], entry["_rpc"])
-
-
-async def load_profile_tools(messenger, profile):
-    if not profile.tools:
-        return [], set()
-
-    registry = ServiceRegistryProxy(messenger)
-    services = await registry.get_services()
-    openai_tools = []
-    allowlist = set()
-
-    for item in profile.tools:
-        entry = _find_rpc_entrypoint(services, item.service, item.rpc)
-        if entry is None:
-            raise RunFailed(
-                "TOOL_UNRESOLVED",
-                f"Unknown entrypoint: {item.service}.{item.rpc}",
-            )
-        allowlist.add((item.service, item.rpc))
-        entry = dict(entry)
-        entry["_service"] = item.service
-        entry["_rpc"] = item.rpc
-        openai_tools.append(
-            {
-                "type": "function",
-                "function": {
-                    "name": tool_name(item.service, item.rpc),
-                    "description": tool_description(entry, item.description),
-                    "parameters": openai_parameters(entry.get("parameters")),
-                },
-            }
-        )
-
-    logging.info(
-        "Loaded %s tools for profile allowlist size=%s",
-        len(openai_tools),
-        len(allowlist),
-    )
-    return openai_tools, allowlist
+    return _tool_name(entry["_service"], entry["_rpc"])
 
 
 def _find_rpc_entrypoint(services, service_name, rpc_name):

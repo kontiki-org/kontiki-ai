@@ -27,12 +27,10 @@ test:
 	fi
 
 fmt:
-	poetry install
 	poetry run isort $(PACKAGE) tests
 	poetry run black $(PACKAGE) tests
 
 lint:
-	poetry install
 	poetry run flake8 $(PACKAGE) tests
 
 check: fmt lint

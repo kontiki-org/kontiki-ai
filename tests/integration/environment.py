@@ -101,7 +101,8 @@ def after_scenario(context, scenario):
     if context.current_dir is not None:
         shutil.rmtree(context.current_dir, ignore_errors=True)
         context.current_dir = None
-    # Let in-flight unreachable/HTTP from a killed process finish before the next scenario.
+    # Let in-flight unreachable/HTTP from a killed process finish before
+    # the next scenario.
     time.sleep(2)
 
 

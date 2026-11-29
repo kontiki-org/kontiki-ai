@@ -258,6 +258,108 @@ _TAG_FIXTURES = {
             },
         ],
     },
+    "llm_invalid_arg_missing_then_text": {
+        "http": [
+            {
+                "kind": "status",
+                "status": 200,
+                "headers": {},
+                "body": {
+                    "id": "chatcmpl-arg-missing-1",
+                    "choices": [
+                        {
+                            "index": 0,
+                            "message": {
+                                "role": "assistant",
+                                "content": None,
+                                "tool_calls": [
+                                    {
+                                        "id": "call_arg_missing",
+                                        "type": "function",
+                                        "function": {
+                                            "name": "inventory.get_stock",
+                                            "arguments": "{}",
+                                        },
+                                    }
+                                ],
+                            },
+                            "finish_reason": "tool_calls",
+                        }
+                    ],
+                },
+            },
+            {
+                "kind": "status",
+                "status": 200,
+                "headers": {},
+                "body": {
+                    "id": "chatcmpl-arg-missing-2",
+                    "choices": [
+                        {
+                            "index": 0,
+                            "message": {
+                                "role": "assistant",
+                                "content": "I need a SKU to look up stock.",
+                            },
+                            "finish_reason": "stop",
+                        }
+                    ],
+                },
+            },
+        ],
+    },
+    "llm_invalid_arg_unknown_then_text": {
+        "http": [
+            {
+                "kind": "status",
+                "status": 200,
+                "headers": {},
+                "body": {
+                    "id": "chatcmpl-arg-unknown-1",
+                    "choices": [
+                        {
+                            "index": 0,
+                            "message": {
+                                "role": "assistant",
+                                "content": None,
+                                "tool_calls": [
+                                    {
+                                        "id": "call_arg_unknown",
+                                        "type": "function",
+                                        "function": {
+                                            "name": "inventory.get_stock",
+                                            "arguments": (
+                                                '{"sku": "SKU-9", "limit": 10}'
+                                            ),
+                                        },
+                                    }
+                                ],
+                            },
+                            "finish_reason": "tool_calls",
+                        }
+                    ],
+                },
+            },
+            {
+                "kind": "status",
+                "status": 200,
+                "headers": {},
+                "body": {
+                    "id": "chatcmpl-arg-unknown-2",
+                    "choices": [
+                        {
+                            "index": 0,
+                            "message": {
+                                "role": "assistant",
+                                "content": "Stock lookup does not take a limit.",
+                            },
+                            "finish_reason": "stop",
+                        }
+                    ],
+                },
+            },
+        ],
+    },
     "llm_two_tool_rounds": {
         "http": [
             {
@@ -479,9 +581,7 @@ _TAG_FIXTURES = {
                             "index": 0,
                             "message": {
                                 "role": "assistant",
-                                "content": (
-                                    "The stock lookup failed for that path."
-                                ),
+                                "content": ("The stock lookup failed for that path."),
                             },
                             "finish_reason": "stop",
                         }

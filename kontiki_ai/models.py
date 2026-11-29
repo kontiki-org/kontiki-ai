@@ -1,3 +1,33 @@
+# Event payloads for AI runs, plus the internal RunFailed exception.
+#
+# Examples (all fields):
+#
+#   ai.run.requested
+#   {
+#     "ref": "stock-1",
+#     "profile": "ops_agent",
+#     "instructions": "Look up stock and answer briefly.",
+#     "input": {"sku": "ABC-1"},
+#     "response_schema": {
+#       "type": "object",
+#       "properties": {"answer": {"type": "string"}},
+#       "required": ["answer"]
+#     }
+#   }
+#
+#   ai.run.completed
+#   {
+#     "ref": "stock-1",
+#     "result": {"answer": "12 units in stock"}
+#   }
+#
+#   ai.run.failed
+#   {
+#     "ref": "stock-1",
+#     "code": "MAX_TOOL_CALLS",
+#     "message": "Tool call limit exceeded: 1"
+#   }
+
 from typing import Any
 
 from pydantic import BaseModel, ConfigDict, Field

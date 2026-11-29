@@ -8,8 +8,8 @@ terminal event. No durable jobs, no sticky session, no tools in the client
 payload — tool policy is the **profile** in service config.
 
 ```text
-┌─────────────┐  publish ai.run.requested                 ┌────────────┐
-│  mesh       │ ─────────────────────────────────────────► │ kontiki-ai  │──► LLM
+┌─────────────┐  publish ai.run.requested                  ┌────────────┐
+│  mesh       │ ─────────────────────────────────────────► │ kontiki-ai │──► LLM
 │  clients    │ ◄── ai.run.completed | ai.run.failed       │            │◄── tools
 └─────────────┘                                            └────────────┘
                                                               │
@@ -88,7 +88,7 @@ app:
 | `base_url` | Optional OpenAI-compatible API base |
 | `api_key` | Optional; with `base_url` alone a placeholder key is used |
 | `tools` | Profile allowlist of mesh RPCs exposed as tools (`[]` = no tools) |
-| `max_tool_calls` | Max successful tool invocations in the run |
+| `max_tool_calls` | Max counted tool invocations in the run (`TOOL_NOT_ALLOWED` is not counted) |
 | `max_run_seconds` | Wall-clock budget for the handler |
 
 Invalid or incomplete config fails at startup (`config_model`).
@@ -98,8 +98,11 @@ Invalid or incomplete config fails at startup (`config_model`).
 1. For each allowlist entry, resolve the RPC entrypoint via Registry `get_services`.
 2. Build an OpenAI-compatible tool: name `service.rpc`, description from Registry
    docstring (config `description` overrides), parameters from the exported schema.
-3. On each `tool_call`, gate on the profile allowlist; allowed → `Messenger.call`;
-   refused → tool error payload, no mesh call.
+3. On each `tool_call`, gate on the profile allowlist; refused calls return
+   `TOOL_NOT_ALLOWED` with no mesh call.
+4. For allowlisted tools, validate arguments against the Registry schema before
+   `Messenger.call`; invalid args return `INVALID_ARGUMENT`, are logged, and no
+   mesh call is emitted.
 
 Only `@rpc` surfaces are tools.
 
