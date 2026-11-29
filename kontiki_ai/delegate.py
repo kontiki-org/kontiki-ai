@@ -15,6 +15,8 @@ from kontiki_ai.tools import (
     validate_tool_arguments,
 )
 
+_LOG_PREVIEW_MAX = 400
+
 
 class Delegate(ServiceDelegate):
     async def run(self, request, messenger):
@@ -60,6 +62,11 @@ class Delegate(ServiceDelegate):
         self, request, profile, tools, allowlist, argument_schemas, messenger
     ):
         # LLM turns until a final answer (no tool_calls) or a hard limit trips.
+        logging.info(
+            "AI prompt received instructions=%s input=%s",
+            _log_preview_text(request.instructions or ""),
+            _log_preview_json(request.input),
+        )
         messages = [
             {
                 "role": "system",
@@ -96,6 +103,7 @@ class Delegate(ServiceDelegate):
                 raise asyncio.TimeoutError()
             completion = await chat_completions(profile, body, timeout=remaining)
             message = assistant_message(completion)
+            self._log_assistant_message(message)
             tool_calls = message.get("tool_calls") or []
             if not tool_calls:
                 return self._final_result(
@@ -208,3 +216,40 @@ class Delegate(ServiceDelegate):
         body = payload.model_dump(exclude_none=True)
         logging.warning("AI run failed ref=%s code=%s message=%s", ref, code, message)
         await messenger.publish("ai.run.failed", body)
+
+    def _log_assistant_message(self, message):
+        tool_calls = message.get("tool_calls") or []
+        if not tool_calls:
+            logging.info(
+                "Assistant message content=%s",
+                _log_preview_text(message.get("content")),
+            )
+            return
+        call_summaries = []
+        for call in tool_calls:
+            function = call.get("function") or {}
+            call_summaries.append(
+                {
+                    "name": function.get("name"),
+                    "arguments": _log_preview_text(function.get("arguments")),
+                }
+            )
+        logging.info(
+            "Assistant message tool_calls=%s content=%s",
+            _log_preview_json(call_summaries),
+            _log_preview_text(message.get("content")),
+        )
+
+
+def _log_preview_text(value):
+    text = "" if value is None else str(value)
+    if len(text) <= _LOG_PREVIEW_MAX:
+        return text
+    return "{}...(+{} chars)".format(
+        text[:_LOG_PREVIEW_MAX], len(text) - _LOG_PREVIEW_MAX
+    )
+
+
+def _log_preview_json(value):
+    raw = json.dumps(value, ensure_ascii=False)
+    return _log_preview_text(raw)
