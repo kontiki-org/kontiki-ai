@@ -7,16 +7,25 @@ from kontiki_ai.models import RunFailed
 
 # --------------------------------------------------------
 # LLM chat completions for AI agent runs.
+#
+# Two backends, selected by profile.base_url:
+# - set  → direct HTTP to an OpenAI-compatible endpoint (Ollama, local proxy…)
+# - null → LiteLLM, which routes cloud providers by model id (gpt-4o, …)
+#
+# Keeping both is intentional: local / self-hosted stays a plain HTTP call
+# with no LiteLLM routing; cloud models reuse LiteLLM's provider map.
 # --------------------------------------------------------
 
 
 async def chat_completions(profile, body, timeout):
+    # Route to the OpenAI-compatible HTTP client or LiteLLM.
     if profile.base_url:
         return await _openai_compatible_chat(profile, body, timeout)
     return await _litellm_chat(profile, body, timeout)
 
 
 def assistant_message(completion):
+    # Extract and normalize the first assistant message from a completion.
     choices = completion.get("choices") or []
     if not choices:
         raise RunFailed("RUN_FAILED", "LLM response has no choices")
@@ -37,6 +46,7 @@ _TIMEOUT_ERRORS = frozenset(
 
 
 async def _openai_compatible_chat(profile, body, timeout):
+    # POST chat/completions to profile.base_url; map timeouts and HTTP errors.
     api_base = profile.base_url.rstrip("/")
     url = "{}/chat/completions".format(api_base)
     headers = {
@@ -75,6 +85,7 @@ async def _openai_compatible_chat(profile, body, timeout):
 
 
 async def _litellm_chat(profile, body, timeout):
+    # Call LiteLLM acompletion; map timeouts and provider errors.
     kwargs = {
         "model": body["model"],
         "messages": body["messages"],
@@ -103,6 +114,7 @@ async def _litellm_chat(profile, body, timeout):
 
 
 def _flatten_choice_contents(completion):
+    # In-place: normalize each choice message content to a string.
     for choice in completion.get("choices") or []:
         message = choice.get("message")
         if not isinstance(message, dict):
@@ -112,6 +124,7 @@ def _flatten_choice_contents(completion):
 
 
 def _normalize_assistant_message(message):
+    # Keep role/content/tool_calls in a stable shape for the agent loop.
     normalized = {
         "role": message.get("role") or "assistant",
         "content": _normalize_content(message.get("content")),
@@ -134,6 +147,7 @@ def _normalize_assistant_message(message):
 
 
 def _normalize_content(content):
+    # String or None unchanged; content blocks → joined text (drop thinking).
     if content is None or isinstance(content, str):
         return content
     if not isinstance(content, list):
@@ -152,12 +166,14 @@ def _normalize_content(content):
 
 
 def _as_dict(response):
+    # LiteLLM may return a Pydantic model; coerce to a plain dict.
     if isinstance(response, dict):
         return response
     return response.model_dump()
 
 
 def _upstream_error_message(data):
+    # Pull a readable message from an OpenAI-style error JSON body.
     if isinstance(data, dict):
         error = data.get("error")
         if isinstance(error, dict) and error.get("message"):
@@ -168,6 +184,7 @@ def _upstream_error_message(data):
 
 
 def _error_message(exc):
+    # Stable short string for RunFailed from an exception or raw text.
     message = str(exc)
     if not message:
         return type(exc).__name__ if not isinstance(exc, str) else "upstream failed"
