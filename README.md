@@ -18,7 +18,7 @@ payload — tool policy is the **profile** in service config.
                                                          (allowlisted RPC)
 ```
 
-Kontiki: `==2.5.0` in `pyproject.toml`. One package, one image. This repository
+Kontiki: `==2.7.0` in `pyproject.toml`. One package, one image. This repository
 does not deploy a site. Architecture notes:
 [`docs/exploration.md`](docs/exploration.md).
 

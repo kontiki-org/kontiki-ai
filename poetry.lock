@@ -1330,14 +1330,14 @@ referencing = ">=0.31.0"
 
 [[package]]
 name = "kontiki"
-version = "2.5.0"
+version = "2.7.0"
 description = "Microservices framework in Python."
 optional = false
 python-versions = "<4.0,>=3.11"
 groups = ["main"]
 files = [
-    {file = "kontiki-2.5.0-py3-none-any.whl", hash = "sha256:5caa9e55d364c257a68065c2cbba2f0b4bc9f28e4f6782d71ff63572b709837c"},
-    {file = "kontiki-2.5.0.tar.gz", hash = "sha256:e1be902399c86c93fc37ab6be29bad3a47048e9be6592c3cdd7bf42f10ffdff2"},
+    {file = "kontiki-2.7.0-py3-none-any.whl", hash = "sha256:976da73fff604b9077bdf3a18ff941dbbe5fbcb164b9c3afcdb22e09c0a22466"},
+    {file = "kontiki-2.7.0.tar.gz", hash = "sha256:93bb151d29648b9cb7ff8edc841fce82f792f76d96a19cebba33179848b881aa"},
 ]
 
 [package.dependencies]
@@ -3037,4 +3037,4 @@ type = ["pytest-mypy (>=1.0.1) ; platform_python_implementation != \"PyPy\""]
 [metadata]
 lock-version = "2.1"
 python-versions = ">=3.11,<3.16"
-content-hash = "ab3e1f67049a7c451050301dc4c18dbe890a6605ee35e06acd85c7225680a1d7"
+content-hash = "20f59f4c4ecafcad2b6a70101cb9ea54a515d5e80e4eb4534216aacbbdef7e79"
