@@ -1,8 +1,9 @@
 Feature: AI run without tools
   In order to get a model answer without mesh side effects
   As a mesh client
-  I want ai.run.requested on a profile with an empty tool allowlist
-  to call the LLM and publish ai.run.completed or ai.run.failed
+  I want a session to kontiki-ai
+  so that ai.run.requested on that session calls the LLM
+  and ai.run.completed or ai.run.failed returns on the same session
 
   Background:
     Given the kontiki-ai service is running with the following configuration
@@ -49,7 +50,7 @@ Feature: AI run without tools
 
   @llm_text_order42
   Scenario: A run completes with the model output and echoes ref
-    When I publish the ai.run.requested event with the following payload
+    When I open a session to the service and publish the ai.run.requested event with the following payload
       """
       {
         "ref": "order-42",
@@ -95,7 +96,7 @@ Feature: AI run without tools
         }
       }
       """
-    Then the service publishes the ai.run.completed event with the following payload
+    Then the service publishes the ai.run.completed event on the session with the following payload
       """
       {
         "ref": "order-42",
@@ -105,7 +106,7 @@ Feature: AI run without tools
 
   @llm_text_ok
   Scenario: A run without ref still completes
-    When I publish the ai.run.requested event with the following payload
+    When I open a session to the service and publish the ai.run.requested event with the following payload
       """
       {
         "instructions": "Reply with OK.",
@@ -149,7 +150,7 @@ Feature: AI run without tools
         }
       }
       """
-    Then the service publishes the ai.run.completed event with the following payload
+    Then the service publishes the ai.run.completed event on the session with the following payload
       """
       {
         "result": "OK"
@@ -158,7 +159,7 @@ Feature: AI run without tools
 
   @llm_text_ready
   Scenario: An explicit profile selects that profile model
-    When I publish the ai.run.requested event with the following payload
+    When I open a session to the service and publish the ai.run.requested event with the following payload
       """
       {
         "ref": "job-7",
@@ -204,7 +205,7 @@ Feature: AI run without tools
         }
       }
       """
-    Then the service publishes the ai.run.completed event with the following payload
+    Then the service publishes the ai.run.completed event on the session with the following payload
       """
       {
         "ref": "job-7",
@@ -213,7 +214,7 @@ Feature: AI run without tools
       """
 
   Scenario: An unknown profile fails the run
-    When I publish the ai.run.requested event with the following payload
+    When I open a session to the service and publish the ai.run.requested event with the following payload
       """
       {
         "ref": "job-missing",
@@ -224,7 +225,7 @@ Feature: AI run without tools
         }
       }
       """
-    Then the service publishes the ai.run.failed event with the following payload
+    Then the service publishes the ai.run.failed event on the session with the following payload
       """
       {
         "ref": "job-missing",
@@ -235,7 +236,7 @@ Feature: AI run without tools
 
   @llm_http_500
   Scenario: A provider error fails the run
-    When I publish the ai.run.requested event with the following payload
+    When I open a session to the service and publish the ai.run.requested event with the following payload
       """
       {
         "ref": "order-99",
@@ -272,7 +273,7 @@ Feature: AI run without tools
         }
       }
       """
-    Then the service publishes the ai.run.failed event with the following payload
+    Then the service publishes the ai.run.failed event on the session with the following payload
       """
       {
         "ref": "order-99",
@@ -283,7 +284,7 @@ Feature: AI run without tools
 
   @llm_content_blocks
   Scenario: A content list with thinking blocks is flattened to text
-    When I publish the ai.run.requested event with the following payload
+    When I open a session to the service and publish the ai.run.requested event with the following payload
       """
       {
         "ref": "blocks-1",
@@ -341,7 +342,7 @@ Feature: AI run without tools
         }
       }
       """
-    Then the service publishes the ai.run.completed event with the following payload
+    Then the service publishes the ai.run.completed event on the session with the following payload
       """
       {
         "ref": "blocks-1",

@@ -70,7 +70,7 @@ Feature: AI run execution limits
 
   @llm_two_tool_rounds
   Scenario: Exceeding max_tool_calls fails the run
-    When I publish the ai.run.requested event with the following payload
+    When I open a session to the service and publish the ai.run.requested event with the following payload
       """
       {
         "ref": "limit-tools",
@@ -247,7 +247,7 @@ Feature: AI run execution limits
       }
       """
     Then the service does not call any RPC
-    Then the service publishes the ai.run.failed event with the following payload
+    Then the service publishes the ai.run.failed event on the session with the following payload
       """
       {
         "ref": "limit-tools",
@@ -258,7 +258,7 @@ Feature: AI run execution limits
 
   @llm_delayed
   Scenario: Exceeding max_run_seconds fails the run
-    When I publish the ai.run.requested event with the following payload
+    When I open a session to the service and publish the ai.run.requested event with the following payload
       """
       {
         "ref": "limit-time",
@@ -286,7 +286,7 @@ Feature: AI run execution limits
       }
       """
     When the external HTTP API exceeds the run time budget for POST http://127.0.0.1:11434/v1/chat/completions
-    Then the service publishes the ai.run.failed event with the following payload
+    Then the service publishes the ai.run.failed event on the session with the following payload
       """
       {
         "ref": "limit-time",

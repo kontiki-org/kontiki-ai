@@ -44,7 +44,7 @@ Feature: AI run structured response_schema
 
   @llm_schema_valid
   Scenario: A result matching response_schema completes as an object
-    When I publish the ai.run.requested event with the following payload
+    When I open a session to the service and publish the ai.run.requested event with the following payload
       """
       {
         "ref": "summary-1",
@@ -129,7 +129,7 @@ Feature: AI run structured response_schema
         }
       }
       """
-    Then the service publishes the ai.run.completed event with the following payload
+    Then the service publishes the ai.run.completed event on the session with the following payload
       """
       {
         "ref": "summary-1",
@@ -142,7 +142,7 @@ Feature: AI run structured response_schema
 
   @llm_schema_invalid
   Scenario: A result that violates response_schema fails the run
-    When I publish the ai.run.requested event with the following payload
+    When I open a session to the service and publish the ai.run.requested event with the following payload
       """
       {
         "ref": "summary-2",
@@ -227,7 +227,7 @@ Feature: AI run structured response_schema
         }
       }
       """
-    Then the service publishes the ai.run.failed event with the following payload
+    Then the service publishes the ai.run.failed event on the session with the following payload
       """
       {
         "ref": "summary-2",

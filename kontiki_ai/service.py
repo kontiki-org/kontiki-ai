@@ -12,6 +12,6 @@ class Service:
     delegate = Delegate()
     messenger = Messenger()
 
-    @on_event("ai.run.requested")
+    @on_event("ai.run.requested", in_session=True)
     async def on_run_requested(self, request: AiRunRequested):
         await self.delegate.run(request, self.messenger)

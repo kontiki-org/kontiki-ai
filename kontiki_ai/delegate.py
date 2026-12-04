@@ -21,6 +21,8 @@ _LOG_PREVIEW_MAX = 400
 class Delegate(ServiceDelegate):
     async def run(self, request, messenger):
         # Drive one AI run end-to-end: profile → agent loop → terminal event.
+        # The terminal goes back to the instance that opened the session.
+        session = messenger.get_session()
         ref = request.ref
         profile = None
         try:
@@ -34,20 +36,20 @@ class Delegate(ServiceDelegate):
                 ),
                 timeout=profile.max_run_seconds,
             )
-            await self._publish_completed(messenger, ref, result)
+            await self._publish_completed(session, ref, result)
         except asyncio.TimeoutError:
             seconds = profile.max_run_seconds if profile is not None else 0
             await self._publish_failed(
-                messenger,
+                session,
                 ref,
                 "MAX_RUN_SECONDS",
                 f"Run time limit exceeded: {seconds}s",
             )
         except RunFailed as exc:
-            await self._publish_failed(messenger, ref, exc.code, exc.message)
+            await self._publish_failed(session, ref, exc.code, exc.message)
         except Exception as exc:
             # Unexpected failures still emit ai.run.failed, then re-raise for ops.
-            await self._publish_failed(messenger, ref, "RUN_FAILED", str(exc))
+            await self._publish_failed(session, ref, "RUN_FAILED", str(exc))
             raise
 
     def _resolve_profile(self, profile_name):
@@ -205,17 +207,17 @@ class Delegate(ServiceDelegate):
             ) from exc
         return data
 
-    async def _publish_completed(self, messenger, ref, result):
+    async def _publish_completed(self, session, ref, result):
         payload = AiRunCompleted(ref=ref, result=result)
         body = payload.model_dump(exclude_none=True)
         logging.info("AI run completed ref=%s", ref)
-        await messenger.publish("ai.run.completed", body)
+        await session.publish("ai.run.completed", body)
 
-    async def _publish_failed(self, messenger, ref, code, message):
+    async def _publish_failed(self, session, ref, code, message):
         payload = AiRunFailed(ref=ref, code=code, message=message)
         body = payload.model_dump(exclude_none=True)
         logging.warning("AI run failed ref=%s code=%s message=%s", ref, code, message)
-        await messenger.publish("ai.run.failed", body)
+        await session.publish("ai.run.failed", body)
 
     def _log_assistant_message(self, message):
         tool_calls = message.get("tool_calls") or []

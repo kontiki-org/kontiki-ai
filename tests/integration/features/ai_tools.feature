@@ -103,7 +103,7 @@ Feature: AI run tools and mesh gate
 
   @llm_tool_then_text
   Scenario: An allowlisted tool_call is executed then the run completes
-    When I publish the ai.run.requested event with the following payload
+    When I open a session to the service and publish the ai.run.requested event with the following payload
       """
       {
         "ref": "stock-1",
@@ -302,7 +302,7 @@ Feature: AI run tools and mesh gate
         }
       }
       """
-    Then the service publishes the ai.run.completed event with the following payload
+    Then the service publishes the ai.run.completed event on the session with the following payload
       """
       {
         "ref": "stock-1",
@@ -312,7 +312,7 @@ Feature: AI run tools and mesh gate
 
   @llm_disallowed_tool_then_text
   Scenario: A tool_call outside the profile allowlist is refused
-    When I publish the ai.run.requested event with the following payload
+    When I open a session to the service and publish the ai.run.requested event with the following payload
       """
       {
         "ref": "stock-2",
@@ -499,7 +499,7 @@ Feature: AI run tools and mesh gate
         }
       }
       """
-    Then the service publishes the ai.run.completed event with the following payload
+    Then the service publishes the ai.run.completed event on the session with the following payload
       """
       {
         "ref": "stock-2",
@@ -509,7 +509,7 @@ Feature: AI run tools and mesh gate
 
   @llm_invalid_arg_missing_then_text
   Scenario: A tool_call with a missing required argument is refused locally
-    When I publish the ai.run.requested event with the following payload
+    When I open a session to the service and publish the ai.run.requested event with the following payload
       """
       {
         "ref": "arg-missing-1",
@@ -696,7 +696,7 @@ Feature: AI run tools and mesh gate
         }
       }
       """
-    Then the service publishes the ai.run.completed event with the following payload
+    Then the service publishes the ai.run.completed event on the session with the following payload
       """
       {
         "ref": "arg-missing-1",
@@ -706,7 +706,7 @@ Feature: AI run tools and mesh gate
 
   @llm_invalid_arg_unknown_then_text
   Scenario: A tool_call with an unknown argument is refused locally
-    When I publish the ai.run.requested event with the following payload
+    When I open a session to the service and publish the ai.run.requested event with the following payload
       """
       {
         "ref": "arg-unknown-1",
@@ -893,7 +893,7 @@ Feature: AI run tools and mesh gate
         }
       }
       """
-    Then the service publishes the ai.run.completed event with the following payload
+    Then the service publishes the ai.run.completed event on the session with the following payload
       """
       {
         "ref": "arg-unknown-1",
@@ -903,7 +903,7 @@ Feature: AI run tools and mesh gate
 
   @llm_text_ok
   Scenario: An empty tool allowlist sends no tools to the provider
-    When I publish the ai.run.requested event with the following payload
+    When I open a session to the service and publish the ai.run.requested event with the following payload
       """
       {
         "ref": "plain-1",
@@ -949,7 +949,7 @@ Feature: AI run tools and mesh gate
         }
       }
       """
-    Then the service publishes the ai.run.completed event with the following payload
+    Then the service publishes the ai.run.completed event on the session with the following payload
       """
       {
         "ref": "plain-1",
@@ -959,7 +959,7 @@ Feature: AI run tools and mesh gate
 
   @llm_text_stock_ready
   Scenario: A config description overrides the registry docstring
-    When I publish the ai.run.requested event with the following payload
+    When I open a session to the service and publish the ai.run.requested event with the following payload
       """
       {
         "ref": "stock-3",
@@ -1025,7 +1025,7 @@ Feature: AI run tools and mesh gate
         }
       }
       """
-    Then the service publishes the ai.run.completed event with the following payload
+    Then the service publishes the ai.run.completed event on the session with the following payload
       """
       {
         "ref": "stock-3",
@@ -1034,7 +1034,7 @@ Feature: AI run tools and mesh gate
       """
 
   Scenario: A missing allowlisted entrypoint fails the run
-    When I publish the ai.run.requested event with the following payload
+    When I open a session to the service and publish the ai.run.requested event with the following payload
       """
       {
         "ref": "broken-1",
@@ -1045,7 +1045,7 @@ Feature: AI run tools and mesh gate
         }
       }
       """
-    Then the service publishes the ai.run.failed event with the following payload
+    Then the service publishes the ai.run.failed event on the session with the following payload
       """
       {
         "ref": "broken-1",
@@ -1056,7 +1056,7 @@ Feature: AI run tools and mesh gate
 
   @llm_content_blocks_tool
   Scenario: Thinking content blocks are dropped before the tool loop continues
-    When I publish the ai.run.requested event with the following payload
+    When I open a session to the service and publish the ai.run.requested event with the following payload
       """
       {
         "ref": "blocks-tool-1",
@@ -1264,7 +1264,7 @@ Feature: AI run tools and mesh gate
         }
       }
       """
-    Then the service publishes the ai.run.completed event with the following payload
+    Then the service publishes the ai.run.completed event on the session with the following payload
       """
       {
         "ref": "blocks-tool-1",
@@ -1274,7 +1274,7 @@ Feature: AI run tools and mesh gate
 
   @llm_rpc_client_error
   Scenario: An RPC client error is returned to the model and the run continues
-    When I publish the ai.run.requested event with the following payload
+    When I open a session to the service and publish the ai.run.requested event with the following payload
       """
       {
         "ref": "rpc-client-1",
@@ -1473,7 +1473,7 @@ Feature: AI run tools and mesh gate
         }
       }
       """
-    Then the service publishes the ai.run.completed event with the following payload
+    Then the service publishes the ai.run.completed event on the session with the following payload
       """
       {
         "ref": "rpc-client-1",
@@ -1483,7 +1483,7 @@ Feature: AI run tools and mesh gate
 
   @llm_rpc_server_error
   Scenario: An RPC server error fails the run
-    When I publish the ai.run.requested event with the following payload
+    When I open a session to the service and publish the ai.run.requested event with the following payload
       """
       {
         "ref": "rpc-server-1",
@@ -1590,7 +1590,7 @@ Feature: AI run tools and mesh gate
         "message": "store unavailable"
       }
       """
-    Then the service publishes the ai.run.failed event with the following payload
+    Then the service publishes the ai.run.failed event on the session with the following payload
       """
       {
         "ref": "rpc-server-1",

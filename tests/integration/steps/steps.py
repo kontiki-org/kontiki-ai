@@ -93,10 +93,18 @@ def step_service_running(context):
     )
 
 
-@when("I publish the {event_type} event with the following payload")
-def step_publish_event(context, event_type):
+@when(
+    "I open a session to the service and publish the {event_type} event "
+    "with the following payload"
+)
+def step_publish_on_session(context, event_type):
     payload = json.loads(context.text.strip()) if context.text else {}
-    context.runner.publish(event_type, payload)
+    context.runner.call(
+        AI_EVENT_CATCHER_NAME,
+        "publish_on_session",
+        event_type=event_type,
+        payload=payload,
+    )
 
 
 @when(
@@ -211,7 +219,10 @@ def step_no_rpc(context):
         assert not leftover, "Unexpected RPC calls on {}: {}".format(service, leftover)
 
 
-@then("the service publishes the {event_type} event with the following payload")
+@then(
+    "the service publishes the {event_type} event on the session "
+    "with the following payload"
+)
 def step_publishes_event(context, event_type):
     expected = json.loads(context.text.strip()) if context.text else {}
     deadline = time.time() + 20

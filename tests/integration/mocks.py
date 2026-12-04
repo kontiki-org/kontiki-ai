@@ -2,12 +2,14 @@ import asyncio
 
 from aiohttp import web
 from kontiki.delegate import ServiceDelegate
-from kontiki.messaging import on_event, rpc, rpc_error
+from kontiki.messaging import Messenger, on_event, rpc, rpc_error
 from kontiki.testing import MockService
 from kontiki.testing.delegates.event_manager import EventManager
 from kontiki.testing.delegates.http_manager import HttpManager
 from kontiki.testing.delegates.rpc_manager import RpcManager
 from kontiki.web import http
+
+from kontiki_ai import SERVICE_NAME
 
 LLM_HTTP_MOCK_NAME = "llm-http-api"
 LLM_HTTP_MOCK_PORT = 11434
@@ -60,14 +62,20 @@ class LlmHttpApi(MockService):
 class AiRunEventCatcher(MockService):
     name = AI_EVENT_CATCHER_NAME
     event_manager = EventManager()
+    messenger = Messenger()
 
-    @on_event("ai.run.completed")
+    @rpc
+    async def publish_on_session(self, event_type, payload):
+        session = await self.messenger.open_session(SERVICE_NAME)
+        await session.publish(event_type, payload)
+
+    @on_event("ai.run.completed", in_session=True)
     async def on_completed(self, payload):
         self.event_manager.store_event(
             {"event_type": "ai.run.completed", "payload": payload}
         )
 
-    @on_event("ai.run.failed")
+    @on_event("ai.run.failed", in_session=True)
     async def on_failed(self, payload):
         self.event_manager.store_event(
             {"event_type": "ai.run.failed", "payload": payload}
