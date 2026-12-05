@@ -9,8 +9,8 @@ from kontiki_ai.models import AiRunRequested
 class Service:
     name = SERVICE_NAME
     config_model = ServiceConfig
-    delegate = Delegate()
     messenger = Messenger()
+    delegate = Delegate(messenger)
 
     @on_event("ai.run.requested", in_session=True)
     async def on_run_requested(self, request: AiRunRequested):
