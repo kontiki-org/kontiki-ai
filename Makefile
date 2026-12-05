@@ -37,7 +37,8 @@ check: fmt lint
 
 # Tag and push the version already set in pyproject.toml.
 # Bump first if needed: poetry version x.y.z && git commit …
-# Actions publishes ghcr.io/<owner>/kontiki-ai:<version>.
+# Actions publishes ghcr.io/<owner>/kontiki-ai:<version> and the PyPI
+# package kontiki-ai at that version.
 publish:
 	@version=$$(poetry version -s); \
 	printf '%s' "$$version" | grep -Eq '^[0-9]+\.[0-9]+\.[0-9]+$$' || { \
