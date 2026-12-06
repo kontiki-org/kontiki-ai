@@ -51,19 +51,16 @@ Feature: AI run execution limits
       app:
         ai:
           default_profile: bounded
+          defaults:
+            base_url: http://127.0.0.1:11434/v1
+            model: qwen2.5
           profiles:
             bounded:
-              base_url: http://127.0.0.1:11434/v1
-              model: qwen2.5
               max_tool_calls: 1
               max_run_seconds: 120
               tools:
-                - service: inventory
-                  rpc: get_stock
+                inventory: [get_stock]
             tight_time:
-              base_url: http://127.0.0.1:11434/v1
-              model: qwen2.5
-              tools: []
               max_tool_calls: 0
               max_run_seconds: 1
       """

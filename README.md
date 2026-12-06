@@ -22,7 +22,7 @@ Service name: `kontiki-ai`. Framework options (`kontiki.*`) are documented with 
 
 | Image | Kontiki |
 |--------|---------|
-| `ghcr.io/kontiki-org/kontiki-ai:0.5.1` | `==2.7.0` |
+| `ghcr.io/kontiki-org/kontiki-ai:0.6.0` | `==2.7.0` |
 
 ## Call
 
@@ -77,54 +77,52 @@ async def on_failed(self, payload):
 | Key | Default | Description |
 |-----|---------|-------------|
 | `app.ai.default_profile` | *(required)* | Profile used when the request omits `profile`. |
+| `app.ai.defaults` | unset | Values inherited by every profile. |
 | `app.ai.profiles` | *(required)* | Map of profile name → profile. |
+
+### `app.ai.defaults`
+
+Same keys as a profile, except `tools`. A key set on a profile replaces the inherited value. `model`, `max_tool_calls`, and `max_run_seconds` are required once inheritance is applied.
+
+| Key | Description |
+|-----|-------------|
+| `model` | Model id. With `base_url`, the id sent to that endpoint. Without it, a LiteLLM model id (`gpt-4o`, …). |
+| `base_url` | OpenAI-compatible API base, such as `http://127.0.0.1:11434/v1`. Unset routes through LiteLLM. |
+| `api_key` | Bearer token. With `base_url`, unset sends a placeholder key. Without `base_url`, a set key is passed to LiteLLM; unset leaves LiteLLM on its own credentials. |
+| `max_tool_calls` | Counted tool invocations in one run. `0` rejects the first tool call. |
+| `max_run_seconds` | Wall-clock budget for the run, in seconds. |
 
 ### `app.ai.profiles.<name>`
 
-| Key | Default | Description |
-|-----|---------|-------------|
-| `model` | *(required)* | Model id. With `base_url`, the id sent to that endpoint. Without it, a LiteLLM model id (`gpt-4o`, …). |
-| `base_url` | unset | OpenAI-compatible API base, such as `http://127.0.0.1:11434/v1`. Unset routes through LiteLLM. |
-| `api_key` | unset | Bearer token. With `base_url`, unset sends a placeholder key. Without `base_url`, a set key is passed to LiteLLM; unset leaves LiteLLM on its own credentials. |
-| `tools` | `[]` | Allowlist of mesh RPCs offered to the model. Empty means a model call with no tools. |
-| `max_tool_calls` | *(required)* | Counted tool invocations in one run. `0` rejects the first tool call. |
-| `max_run_seconds` | *(required)* | Wall-clock budget for the run, in seconds. |
+| Key | Description |
+|-----|-------------|
+| `model` | See defaults. |
+| `base_url` | See defaults. |
+| `api_key` | See defaults. |
+| `tools` | Allowlist of mesh RPCs offered to the model. A map of service name to RPC names. Empty or omitted means a model call with no tools. |
+| `max_tool_calls` | See defaults. |
+| `max_run_seconds` | See defaults. |
 
-### `app.ai.profiles.<name>.tools[]`
-
-| Key | Default | Description |
-|-----|---------|-------------|
-| `service` | *(required)* | Mesh service name. |
-| `rpc` | *(required)* | RPC method on that service. |
-| `description` | unset | Text shown to the model. Unset uses the Registry docstring, or `service.rpc` when the docstring is empty. |
-
-At the start of a run, kontiki-ai reads the Registry catalogue once and resolves each allowlisted RPC. The tool name is `service.rpc`. Only `@rpc` entrypoints are tools. Arguments are checked against the Registry schema before the mesh call. A name outside the allowlist returns `TOOL_NOT_ALLOWED` and does not call the mesh. Invalid arguments return `INVALID_ARGUMENT` and do not call the mesh. An RPC client error is returned to the model and counts. An RPC server error fails the run with `RUN_FAILED`.
+At the start of a run, kontiki-ai reads the Registry catalogue once and resolves each allowlisted RPC. The tool name is `service.rpc`. The text shown to the model is the Registry docstring, or empty when the entrypoint has none. Only `@rpc` entrypoints are tools. Arguments are checked against the Registry schema before the mesh call. A name outside the allowlist returns `TOOL_NOT_ALLOWED` and does not call the mesh. Invalid arguments return `INVALID_ARGUMENT` and do not call the mesh. An RPC client error is returned to the model and counts. An RPC server error fails the run with `RUN_FAILED`.
 
 ```yaml
 app:
   ai:
     default_profile: local
+    defaults:
+      model: qwen2.5
+      base_url: http://127.0.0.1:11434/v1
+      api_key: null
+      max_tool_calls: 8
+      max_run_seconds: 120
     profiles:
       local:
-        model: qwen2.5
-        base_url: http://127.0.0.1:11434/v1
-        api_key: null
-        tools: []
         max_tool_calls: 0
         max_run_seconds: 60
       ops_agent:
-        model: qwen2.5
-        base_url: http://127.0.0.1:11434/v1
-        api_key: null
-        max_tool_calls: 8
-        max_run_seconds: 120
         tools:
-          - service: inventory
-            rpc: get_stock
-            description: Agent-facing stock lookup
-          - service: orders
-            rpc: get_order
-            description: null
+          inventory: [get_stock]
+          orders: [get_order]
 ```
 
 ## Install
@@ -142,7 +140,7 @@ The image does not choose the broker URL. Pass it with `--config`.
 ```bash
 docker run --rm \
   -v "$PWD/config:/config:ro" \
-  ghcr.io/kontiki-org/kontiki-ai:0.5.1 \
+  ghcr.io/kontiki-org/kontiki-ai:0.6.0 \
   --config /config/kontiki-ai.yaml
 ```
 

@@ -65,40 +65,29 @@ Feature: AI run tools and mesh gate
       app:
         ai:
           default_profile: ops_agent
+          defaults:
+            base_url: http://127.0.0.1:11434/v1
+            model: qwen2.5
           profiles:
             local:
-              base_url: http://127.0.0.1:11434/v1
-              model: qwen2.5
-              tools: []
               max_tool_calls: 0
               max_run_seconds: 60
             ops_agent:
-              base_url: http://127.0.0.1:11434/v1
-              model: qwen2.5
               max_tool_calls: 8
               max_run_seconds: 120
               tools:
-                - service: inventory
-                  rpc: get_stock
-                - service: orders
-                  rpc: get_order
-            ops_override:
-              base_url: http://127.0.0.1:11434/v1
-              model: qwen2.5
+                inventory: [get_stock]
+                orders: [get_order]
+            bare_tools:
               max_tool_calls: 8
               max_run_seconds: 120
               tools:
-                - service: inventory
-                  rpc: get_stock
-                  description: Agent-facing stock lookup
+                inventory: [ping]
             broken_tools:
-              base_url: http://127.0.0.1:11434/v1
-              model: qwen2.5
               max_tool_calls: 8
               max_run_seconds: 60
               tools:
-                - service: inventory
-                  rpc: missing_rpc
+                inventory: [missing_rpc]
       """
 
   @llm_tool_then_text
@@ -958,12 +947,21 @@ Feature: AI run tools and mesh gate
       """
 
   @llm_text_stock_ready
-  Scenario: A config description overrides the registry docstring
+  Scenario: An entrypoint without a docstring exposes an empty tool description
+    Given the following mesh RPC contracts are available
+      """
+      [
+        {
+          "service": "inventory",
+          "rpc": "ping"
+        }
+      ]
+      """
     When I open a session to the service and publish the ai.run.requested event with the following payload
       """
       {
         "ref": "stock-3",
-        "profile": "ops_override",
+        "profile": "bare_tools",
         "instructions": "Check stock.",
         "input": {
           "sku": "SKU-1"
@@ -988,18 +986,11 @@ Feature: AI run tools and mesh gate
           {
             "type": "function",
             "function": {
-              "name": "inventory.get_stock",
-              "description": "Agent-facing stock lookup",
+              "name": "inventory.ping",
+              "description": "",
               "parameters": {
                 "type": "object",
-                "properties": {
-                  "sku": {
-                    "type": "string"
-                  }
-                },
-                "required": [
-                  "sku"
-                ]
+                "properties": {}
               }
             }
           }

@@ -6,20 +6,12 @@ from kontiki_ai.models import RunFailed
 
 
 class Tool:
-    def __init__(self, service, rpc, entry, description_override):
+    def __init__(self, service, rpc, entry):
         self.service = service
         self.rpc = rpc
         self.name = f"{service}.{rpc}"
-        self.description = self._description(entry, description_override)
+        self.description = entry.get("description") or ""
         self.parameters = self._parameters(entry.get("parameters"))
-
-    def _description(self, entry, override):
-        if override is not None:
-            return override
-        description = entry.get("description")
-        if description:
-            return description
-        return self.name
 
     @staticmethod
     def _parameters(parameters):

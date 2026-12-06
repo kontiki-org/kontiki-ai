@@ -70,7 +70,7 @@ class Delegate(ServiceDelegate):
                     "TOOL_UNRESOLVED",
                     f"Unknown entrypoint: {item.service}.{item.rpc}",
                 )
-            tool = Tool(item.service, item.rpc, entry, item.description)
+            tool = Tool(item.service, item.rpc, entry)
             tools[tool.name] = tool
         logging.info("Loaded %s tools for profile", len(tools))
         return tools

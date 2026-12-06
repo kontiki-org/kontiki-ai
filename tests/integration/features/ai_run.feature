@@ -33,19 +33,15 @@ Feature: AI run without tools
       app:
         ai:
           default_profile: local
+          defaults:
+            base_url: http://127.0.0.1:11434/v1
+            max_tool_calls: 0
+            max_run_seconds: 60
           profiles:
             local:
-              base_url: http://127.0.0.1:11434/v1
               model: qwen2.5
-              tools: []
-              max_tool_calls: 0
-              max_run_seconds: 60
             concise:
-              base_url: http://127.0.0.1:11434/v1
               model: qwen2.5-coder
-              tools: []
-              max_tool_calls: 0
-              max_run_seconds: 60
       """
 
   @llm_text_order42

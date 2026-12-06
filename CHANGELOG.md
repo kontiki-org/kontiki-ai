@@ -1,5 +1,9 @@
 # Changelog
 
+## [0.6.0] - 2026-12-06
+
+Profiles inherit `model`, `base_url`, `api_key`, `max_tool_calls`, and `max_run_seconds` from `app.ai.defaults`. Tools are a map of service name to RPC names. The text shown to the model is the Registry docstring, or empty when the entrypoint has none.
+
 ## [0.5.1] - 2026-12-06
 
 At the start of a run, instructions and input are recorded as registry context. They show on the flow in kontiki_tui.
