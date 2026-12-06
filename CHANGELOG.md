@@ -1,5 +1,9 @@
 # Changelog
 
+## [0.5.1] - 2026-12-06
+
+At the start of a run, instructions and input are recorded as registry context. They show on the flow in kontiki_tui.
+
 ## [0.5.0] - 2026-12-05
 
 First public release. Requires Kontiki `==2.7.0`.

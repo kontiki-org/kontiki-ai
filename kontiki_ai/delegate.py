@@ -27,6 +27,12 @@ class Delegate(ServiceDelegate):
         ref = request.ref
         profile = None
         try:
+            await self.add_context(
+                {
+                    "instructions": request.instructions or "",
+                    "input": request.input,
+                }
+            )
             profile = self._resolve_profile(request.profile)
             tools = await self._load_profile_tools(profile)
 

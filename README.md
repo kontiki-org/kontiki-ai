@@ -22,7 +22,7 @@ Service name: `kontiki-ai`. Framework options (`kontiki.*`) are documented with 
 
 | Image | Kontiki |
 |--------|---------|
-| `ghcr.io/kontiki-org/kontiki-ai:0.5.0` | `==2.7.0` |
+| `ghcr.io/kontiki-org/kontiki-ai:0.5.1` | `==2.7.0` |
 
 ## Call
 
@@ -142,7 +142,7 @@ The image does not choose the broker URL. Pass it with `--config`.
 ```bash
 docker run --rm \
   -v "$PWD/config:/config:ro" \
-  ghcr.io/kontiki-org/kontiki-ai:0.5.0 \
+  ghcr.io/kontiki-org/kontiki-ai:0.5.1 \
   --config /config/kontiki-ai.yaml
 ```
 
