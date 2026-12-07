@@ -12,15 +12,18 @@ from mocks import (
     SERVICE_REGISTRY_NAME,
 )
 
+from kontiki_ai import SERVICE_NAME
+
 
 def _values_match(expected, actual):
     if isinstance(expected, dict) and isinstance(actual, dict):
         for key, expected_value in expected.items():
             if key not in actual:
-                # LiteLLM omits null fields on the wire (e.g. assistant content).
-                if expected_value is None:
-                    continue
                 return False
+            if expected_value is None:
+                if actual[key] is not None:
+                    return False
+                continue
             if not _values_match(expected_value, actual[key]):
                 return False
         return True
@@ -207,6 +210,20 @@ def step_service_calls_rpc(context, rpc, service):
             service, rpc, context.manager.get_remote_calls(service)
         )
     )
+
+
+@when("I call the consumption RPC")
+def step_call_consumption(context):
+    context.rpc_response = context.runner.call(SERVICE_NAME, "consumption")
+
+
+@then("the RPC response is")
+def step_rpc_response(context):
+    expected = json.loads(context.text.strip()) if context.text else {}
+    actual = context.rpc_response
+    assert _values_match(
+        expected, actual
+    ), "RPC response mismatch.\nExpected: {}\nActual: {}".format(expected, actual)
 
 
 @then("the service does not call any RPC")

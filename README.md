@@ -2,10 +2,10 @@
 
 LLM run service for [Kontiki](https://github.com/kontiki-org/kontiki).
 
-It mutualises model calls for mesh clients: admit a run, call a provider (via
-LiteLLM), optionally execute allowlisted mesh RPCs as tools, then publish a
-terminal event on the same session. No durable jobs, no tools in the client
-payload — tool policy is the **profile** in service config.
+It mutualises model calls for mesh clients: admit a run, call the provider
+named by the profile, optionally execute allowlisted mesh RPCs as tools, then
+publish a terminal event on the same session. No durable jobs, no tools in the
+client payload — tool policy is the **profile** in service config.
 
 ```text
 ┌─────────────┐  publish ai.run.requested                  ┌────────────┐
@@ -22,7 +22,7 @@ Service name: `kontiki-ai`. Framework options (`kontiki.*`) are documented with 
 
 | Image | Kontiki |
 |--------|---------|
-| `ghcr.io/kontiki-org/kontiki-ai:0.6.0` | `==2.7.0` |
+| `ghcr.io/kontiki-org/kontiki-ai:0.7.0` | `==2.7.0` |
 
 ## Call
 
@@ -54,10 +54,39 @@ async def on_failed(self, payload):
 | Event | Fields |
 |-------|--------|
 | `ai.run.requested` | `input` (required). `ref`, `profile`, `instructions`, `response_schema` optional. |
-| `ai.run.completed` | `result`. `ref` when the request had one. |
-| `ai.run.failed` | `code`, `message`. `ref` when the request had one. |
+| `ai.run.completed` | `result`, `usage`. `ref` when the request had one. |
+| `ai.run.failed` | `code`, `message`, `usage`. `ref` when the request had one. |
 
 `profile` selects `app.ai.profiles`. Omitted, the run uses `default_profile`. `input` is sent to the model as the user message. With `response_schema`, `result` is JSON matching that schema. Without it, `result` is the model text.
+
+At the start of a run, instructions and input are recorded as registry context. At the end, `usage` is recorded the same way.
+
+### `usage`
+
+Present on both terminal events, including a run that fails after some responses. `duration_ms` is the wall-clock time from the start of the run to the terminal event.
+
+| Field | Meaning |
+|-------|---------|
+| `provider`, `model` | The values resolved for this run. Both are null when the run fails before a profile is resolved. |
+| `model_calls` | Model calls that returned a response. A call that times out or fails before a response counts as zero and adds no tokens. |
+| `tool_calls` | Tool calls the loop handled. The call that hits `MAX_TOOL_CALLS` is not included. |
+| `tokens.input`, `tokens.output`, `tokens.total`, `tokens.cached` | Sum of the figures the model reported. A missing figure stays null for the whole run. A reported zero stays zero. |
+
+```json
+"usage": {
+  "provider": "local",
+  "model": "qwen2.5",
+  "model_calls": 1,
+  "tool_calls": 0,
+  "duration_ms": 840,
+  "tokens": {
+    "input": 11,
+    "output": 2,
+    "total": 13,
+    "cached": 4
+  }
+}
+```
 
 ### Failure codes
 
@@ -77,18 +106,25 @@ async def on_failed(self, payload):
 | Key | Default | Description |
 |-----|---------|-------------|
 | `app.ai.default_profile` | *(required)* | Profile used when the request omits `profile`. |
+| `app.ai.providers` | *(required)* | Map of provider name → connection. |
 | `app.ai.defaults` | unset | Values inherited by every profile. |
 | `app.ai.profiles` | *(required)* | Map of profile name → profile. |
 
-### `app.ai.defaults`
-
-Same keys as a profile, except `tools`. A key set on a profile replaces the inherited value. `model`, `max_tool_calls`, and `max_run_seconds` are required once inheritance is applied.
+### `app.ai.providers.<name>`
 
 | Key | Description |
 |-----|-------------|
-| `model` | Model id. With `base_url`, the id sent to that endpoint. Without it, a LiteLLM model id (`gpt-4o`, …). |
 | `base_url` | OpenAI-compatible API base, such as `http://127.0.0.1:11434/v1`. Unset routes through LiteLLM. |
 | `api_key` | Bearer token. With `base_url`, unset sends a placeholder key. Without `base_url`, a set key is passed to LiteLLM; unset leaves LiteLLM on its own credentials. |
+
+### `app.ai.defaults`
+
+Same keys as a profile, except `tools`. A key set on a profile replaces the inherited value. `provider`, `model`, `max_tool_calls`, and `max_run_seconds` are required once inheritance is applied. A missing or unknown provider fails startup.
+
+| Key | Description |
+|-----|-------------|
+| `provider` | Name of an entry in `app.ai.providers`. |
+| `model` | Model id sent to that provider. |
 | `max_tool_calls` | Counted tool invocations in one run. `0` rejects the first tool call. |
 | `max_run_seconds` | Wall-clock budget for the run, in seconds. |
 
@@ -96,9 +132,8 @@ Same keys as a profile, except `tools`. A key set on a profile replaces the inhe
 
 | Key | Description |
 |-----|-------------|
-| `model` | See defaults. |
-| `base_url` | See defaults. |
-| `api_key` | See defaults. |
+| `provider` | See defaults. |
+| `model` | See defaults. One provider can serve several models. |
 | `tools` | Allowlist of mesh RPCs offered to the model. A map of service name to RPC names. Empty or omitted means a model call with no tools. |
 | `max_tool_calls` | See defaults. |
 | `max_run_seconds` | See defaults. |
@@ -109,10 +144,13 @@ At the start of a run, kontiki-ai reads the Registry catalogue once and resolves
 app:
   ai:
     default_profile: local
+    providers:
+      local:
+        base_url: http://127.0.0.1:11434/v1
+        api_key: null
     defaults:
+      provider: local
       model: qwen2.5
-      base_url: http://127.0.0.1:11434/v1
-      api_key: null
       max_tool_calls: 8
       max_run_seconds: 120
     profiles:
@@ -124,6 +162,32 @@ app:
           inventory: [get_stock]
           orders: [get_order]
 ```
+
+## `consumption`
+
+RPC with no arguments. It returns every configured `(provider, model)` pair, the profiles that cite it, and the last quotas read on a response for that pair. `quotas` is null until a response carries a recognized rate-limit header. A later response with no recognized quota leaves the previous list in place. The figures are that process's last reading. They are lost on restart. kontiki-ai does not allocate the quota and does not refuse a run because of it.
+
+```json
+{
+  "local": {
+    "qwen2.5": {
+      "quotas": [
+        {
+          "metric": "tokens",
+          "window": "minute",
+          "limit": 5000000,
+          "remaining": 4980000,
+          "reset_at": null,
+          "observed_at": "2026-12-07T09:15:02+00:00"
+        }
+      ],
+      "profiles": ["local", "ops_agent"]
+    }
+  }
+}
+```
+
+`metric` is `tokens`, `requests`, `input_tokens`, or `output_tokens`. `window` is the name carried by the header, or null. `reset_at` is an absolute timestamp when the header is one, and null otherwise. A duration such as `6m0s` stays null.
 
 ## Install
 
@@ -140,7 +204,7 @@ The image does not choose the broker URL. Pass it with `--config`.
 ```bash
 docker run --rm \
   -v "$PWD/config:/config:ro" \
-  ghcr.io/kontiki-org/kontiki-ai:0.6.0 \
+  ghcr.io/kontiki-org/kontiki-ai:0.7.0 \
   --config /config/kontiki-ai.yaml
 ```
 

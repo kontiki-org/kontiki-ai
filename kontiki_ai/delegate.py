@@ -7,7 +7,7 @@ import jsonschema
 from kontiki.delegate import ServiceDelegate
 from kontiki.messaging import RpcClientError
 
-from kontiki_ai.llm import assistant_message, chat_completions
+from kontiki_ai.llm import LLMInterface
 from kontiki_ai.models import AiRunCompleted, AiRunFailed, RunFailed
 from kontiki_ai.registry import RegistryInterface
 from kontiki_ai.tools import Tool
@@ -19,6 +19,8 @@ class Delegate(ServiceDelegate):
     def __init__(self, messenger):
         super().__init__()
         self.registry = RegistryInterface(messenger)
+        self.llm = LLMInterface()
+        self._quotas = {}
 
     async def run(self, request, messenger):
         # Drive one AI run end-to-end: profile → agent loop → terminal event.
@@ -26,21 +28,23 @@ class Delegate(ServiceDelegate):
         session = messenger.get_session()
         ref = request.ref
         profile = None
+        usage = RunTotals()
         try:
             await self.add_context(
                 {
-                    "instructions": request.instructions or "",
-                    "input": request.input,
+                    "instructions": request.instructions or ""
                 }
             )
             profile = self._resolve_profile(request.profile)
+            usage.provider = profile.provider
+            usage.model = profile.model
             tools = await self._load_profile_tools(profile)
 
             result = await asyncio.wait_for(
-                self._agent_loop(request, profile, tools, messenger),
+                self._agent_loop(request, profile, tools, messenger, usage),
                 timeout=profile.max_run_seconds,
             )
-            await self._publish_completed(session, ref, result)
+            await self._publish_completed(session, ref, result, usage)
         except asyncio.TimeoutError:
             seconds = profile.max_run_seconds if profile is not None else 0
             await self._publish_failed(
@@ -48,12 +52,17 @@ class Delegate(ServiceDelegate):
                 ref,
                 "MAX_RUN_SECONDS",
                 f"Run time limit exceeded: {seconds}s",
+                usage,
             )
         except RunFailed as exc:
-            await self._publish_failed(session, ref, exc.code, exc.message)
+            if profile is not None:
+                self._observe(profile, exc.quotas)
+            if exc.tokens is not None:
+                usage.add(exc.tokens)
+            await self._publish_failed(session, ref, exc.code, exc.message, usage)
         except Exception as exc:
             # Unexpected failures still emit ai.run.failed, then re-raise for ops.
-            await self._publish_failed(session, ref, "RUN_FAILED", str(exc))
+            await self._publish_failed(session, ref, "RUN_FAILED", str(exc), usage)
             raise
 
     async def _load_profile_tools(self, profile):
@@ -83,7 +92,24 @@ class Delegate(ServiceDelegate):
             raise RunFailed("PROFILE_UNKNOWN", f"Unknown profile: {name}")
         return profile
 
-    async def _agent_loop(self, request, profile, tools, messenger):
+    def consumption(self):
+        # Last quotas for every configured provider and model.
+        grouped = {}
+        for name, profile in self.container.settings.app.ai.profiles.items():
+            models = grouped.setdefault(profile.provider, {})
+            bucket = models.setdefault(profile.model, {"profiles": []})
+            bucket["profiles"].append(name)
+        result = {}
+        for provider, models in grouped.items():
+            result[provider] = {}
+            for model, bucket in models.items():
+                result[provider][model] = {
+                    "quotas": self._quotas.get((provider, model)),
+                    "profiles": bucket["profiles"],
+                }
+        return result
+
+    async def _agent_loop(self, request, profile, tools, messenger, usage):
         # One model turn, then zero or more tool turns, until the model
         # answers without tool_calls. The first messages are the system
         # instructions and the user input. Each completion is capped by the
@@ -112,29 +138,23 @@ class Delegate(ServiceDelegate):
         deadline = time.monotonic() + profile.max_run_seconds
 
         while True:
-            # History so far, plus the profile tools and schema when set.
-            body = {
-                "model": profile.model,
-                "messages": messages,
-            }
-            if tools:
-                body["tools"] = [tool.openai_tool() for tool in tools.values()]
-            if request.response_schema is not None:
-                body["response_format"] = {
-                    "type": "json_schema",
-                    "json_schema": {
-                        "name": "result",
-                        "strict": True,
-                        "schema": request.response_schema,
-                    },
-                }
-
             # This call cannot outlive the time still left in the run.
             remaining = deadline - time.monotonic()
             if remaining <= 0:
                 raise asyncio.TimeoutError()
-            completion = await chat_completions(profile, body, timeout=remaining)
-            message = assistant_message(completion)
+            tool_defs = None
+            if tools:
+                tool_defs = [tool.openai_tool() for tool in tools.values()]
+            reply = await self.llm.request(
+                profile,
+                messages,
+                tool_defs,
+                request.response_schema,
+                remaining,
+            )
+            usage.add(reply.tokens)
+            self._observe(profile, reply.quotas)
+            message = reply.assistant_message
             self._log_assistant_message(message)
             tool_calls = message.get("tool_calls") or []
             # No tool_calls: this reply is the final result.
@@ -153,6 +173,7 @@ class Delegate(ServiceDelegate):
                         f"Tool call limit exceeded: {profile.max_tool_calls}",
                     )
                 content, counted = await self._execute_tool_call(call, tools, messenger)
+                usage.tool_calls += 1
                 # A refused tool does not consume a slot.
                 if counted:
                     tool_calls_used += 1
@@ -239,15 +260,33 @@ class Delegate(ServiceDelegate):
             ) from exc
         return data
 
-    async def _publish_completed(self, session, ref, result):
+    def _observe(self, profile, quotas):
+        if not quotas:
+            return
+        self._quotas[(profile.provider, profile.model)] = quotas
+
+    async def _context_usage(self, usage):
+        # Same figures on the flow context and on the terminal event.
+        reported = usage.payload()
+        await self.add_context({"usage": reported})
+        return reported
+
+    async def _publish_completed(self, session, ref, result, usage):
         payload = AiRunCompleted(ref=ref, result=result)
         body = payload.model_dump(exclude_none=True)
-        logging.info("AI run completed ref=%s", ref)
+        body["usage"] = await self._context_usage(usage)
+        logging.info(
+            "AI run completed ref=%s model_calls=%s tool_calls=%s",
+            ref,
+            usage.model_calls,
+            usage.tool_calls,
+        )
         await session.publish("ai.run.completed", body)
 
-    async def _publish_failed(self, session, ref, code, message):
+    async def _publish_failed(self, session, ref, code, message, usage):
         payload = AiRunFailed(ref=ref, code=code, message=message)
         body = payload.model_dump(exclude_none=True)
+        body["usage"] = await self._context_usage(usage)
         logging.warning("AI run failed ref=%s code=%s message=%s", ref, code, message)
         await session.publish("ai.run.failed", body)
 
@@ -285,3 +324,46 @@ class Delegate(ServiceDelegate):
     def _log_preview_json(self, value):
         raw = json.dumps(value, ensure_ascii=False)
         return self._log_preview_text(raw)
+
+
+# -----
+# Internal
+# -----
+
+
+_TOKEN_KEYS = ("input", "output", "total", "cached")
+
+
+class RunTotals:
+    # Totals of one run: reported tokens, call counts, and duration.
+
+    def __init__(self):
+        self.provider = None
+        self.model = None
+        self.model_calls = 0
+        self.tool_calls = 0
+        self._tokens = {key: None for key in _TOKEN_KEYS}
+        self._missing = {key: False for key in _TOKEN_KEYS}
+        self._started = time.monotonic()
+
+    def add(self, tokens):
+        self.model_calls += 1
+        for key in _TOKEN_KEYS:
+            value = tokens[key]
+            if self._missing[key] or value is None:
+                self._missing[key] = True
+                self._tokens[key] = None
+            elif self._tokens[key] is None:
+                self._tokens[key] = value
+            else:
+                self._tokens[key] += value
+
+    def payload(self):
+        return {
+            "provider": self.provider,
+            "model": self.model,
+            "model_calls": self.model_calls,
+            "tool_calls": self.tool_calls,
+            "duration_ms": int((time.monotonic() - self._started) * 1000),
+            "tokens": dict(self._tokens),
+        }

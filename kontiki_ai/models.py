@@ -59,7 +59,9 @@ class AiRunFailed(BaseModel):
 
 
 class RunFailed(Exception):
-    def __init__(self, code, message):
+    def __init__(self, code, message, quotas=None, tokens=None):
         self.code = code
         self.message = message
+        self.quotas = quotas or []
+        self.tokens = tokens
         super().__init__(message)

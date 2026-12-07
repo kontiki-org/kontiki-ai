@@ -65,8 +65,12 @@ Feature: AI run tools and mesh gate
       app:
         ai:
           default_profile: ops_agent
+          providers:
+            local:
+              base_url: http://127.0.0.1:11434/v1
+              api_key: null
           defaults:
-            base_url: http://127.0.0.1:11434/v1
+            provider: local
             model: qwen2.5
           profiles:
             local:
@@ -1587,5 +1591,224 @@ Feature: AI run tools and mesh gate
         "ref": "rpc-server-1",
         "code": "RUN_FAILED",
         "message": "get_stock [INTERNAL_ERROR]: store unavailable"
+      }
+      """
+
+  @llm_usage_kept
+  Scenario: A failure after a response keeps that response in the usage
+    When I open a session to the service and publish the ai.run.requested event with the following payload
+      """
+      {
+        "ref": "usage-kept",
+        "profile": "ops_agent",
+        "instructions": "How many units of SKU-9 are in stock?",
+        "input": {
+          "sku": "SKU-9"
+        }
+      }
+      """
+    Then the service sends a POST request to http://127.0.0.1:11434/v1/chat/completions with the following request
+      """
+      {
+        "model": "qwen2.5",
+        "messages": [
+          {
+            "role": "system",
+            "content": "How many units of SKU-9 are in stock?"
+          },
+          {
+            "role": "user",
+            "content": "{\"sku\": \"SKU-9\"}"
+          }
+        ],
+        "tools": [
+          {
+            "type": "function",
+            "function": {
+              "name": "inventory.get_stock",
+              "description": "Return stock quantity for a SKU",
+              "parameters": {
+                "type": "object",
+                "properties": {
+                  "sku": {
+                    "type": "string"
+                  }
+                },
+                "required": [
+                  "sku"
+                ]
+              }
+            }
+          },
+          {
+            "type": "function",
+            "function": {
+              "name": "orders.get_order",
+              "description": "Return an order by id",
+              "parameters": {
+                "type": "object",
+                "properties": {
+                  "order_id": {
+                    "type": "string"
+                  }
+                },
+                "required": [
+                  "order_id"
+                ]
+              }
+            }
+          }
+        ]
+      }
+      """
+    When the external HTTP API returns status 200 for POST http://127.0.0.1:11434/v1/chat/completions with the following response
+      """
+      {
+        "headers": {},
+        "body": {
+          "id": "chatcmpl-usage-kept-1",
+          "choices": [
+            {
+              "index": 0,
+              "message": {
+                "role": "assistant",
+                "content": null,
+                "tool_calls": [
+                  {
+                    "id": "call_1",
+                    "type": "function",
+                    "function": {
+                      "name": "inventory.get_stock",
+                      "arguments": "{\"sku\": \"SKU-9\"}"
+                    }
+                  }
+                ]
+              },
+              "finish_reason": "tool_calls"
+            }
+          ],
+          "usage": {
+            "prompt_tokens": 40,
+            "completion_tokens": 15,
+            "total_tokens": 55
+          }
+        }
+      }
+      """
+    Then the service calls the get_stock method on inventory with the following parameters
+      """
+      {
+        "sku": "SKU-9"
+      }
+      """
+    When the inventory service returns the following result for get_stock
+      """
+      {
+        "sku": "SKU-9",
+        "quantity": 4
+      }
+      """
+    Then the service sends a POST request to http://127.0.0.1:11434/v1/chat/completions with the following request
+      """
+      {
+        "model": "qwen2.5",
+        "messages": [
+          {
+            "role": "system",
+            "content": "How many units of SKU-9 are in stock?"
+          },
+          {
+            "role": "user",
+            "content": "{\"sku\": \"SKU-9\"}"
+          },
+          {
+            "role": "assistant",
+            "content": null,
+            "tool_calls": [
+              {
+                "id": "call_1",
+                "type": "function",
+                "function": {
+                  "name": "inventory.get_stock",
+                  "arguments": "{\"sku\": \"SKU-9\"}"
+                }
+              }
+            ]
+          },
+          {
+            "role": "tool",
+            "tool_call_id": "call_1",
+            "content": "{\"sku\": \"SKU-9\", \"quantity\": 4}"
+          }
+        ],
+        "tools": [
+          {
+            "type": "function",
+            "function": {
+              "name": "inventory.get_stock",
+              "description": "Return stock quantity for a SKU",
+              "parameters": {
+                "type": "object",
+                "properties": {
+                  "sku": {
+                    "type": "string"
+                  }
+                },
+                "required": [
+                  "sku"
+                ]
+              }
+            }
+          },
+          {
+            "type": "function",
+            "function": {
+              "name": "orders.get_order",
+              "description": "Return an order by id",
+              "parameters": {
+                "type": "object",
+                "properties": {
+                  "order_id": {
+                    "type": "string"
+                  }
+                },
+                "required": [
+                  "order_id"
+                ]
+              }
+            }
+          }
+        ]
+      }
+      """
+    When the external HTTP API returns status 500 for POST http://127.0.0.1:11434/v1/chat/completions with the following response
+      """
+      {
+        "headers": {},
+        "body": {
+          "error": {
+            "message": "upstream failed"
+          }
+        }
+      }
+      """
+    Then the service publishes the ai.run.failed event on the session with the following payload
+      """
+      {
+        "ref": "usage-kept",
+        "code": "RUN_FAILED",
+        "message": "upstream failed",
+        "usage": {
+          "provider": "local",
+          "model": "qwen2.5",
+          "model_calls": 1,
+          "tool_calls": 1,
+          "tokens": {
+            "input": 40,
+            "output": 15,
+            "total": 55,
+            "cached": null
+          }
+        }
       }
       """

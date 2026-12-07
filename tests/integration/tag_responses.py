@@ -1,5 +1,27 @@
 """HTTP (and RPC) fixtures preloaded by scenario tags — kontiki-telegram style."""
 
+
+def _chat(response_id, headers=None, usage=None):
+    body = {
+        "id": response_id,
+        "choices": [
+            {
+                "index": 0,
+                "message": {"role": "assistant", "content": "OK"},
+                "finish_reason": "stop",
+            }
+        ],
+    }
+    if usage is not None:
+        body["usage"] = usage
+    return {
+        "kind": "status",
+        "status": 200,
+        "headers": headers or {},
+        "body": body,
+    }
+
+
 _TAG_FIXTURES = {
     "llm_text_order42": {
         "http": [
@@ -19,6 +41,12 @@ _TAG_FIXTURES = {
                             "finish_reason": "stop",
                         }
                     ],
+                    "usage": {
+                        "prompt_tokens": 11,
+                        "completion_tokens": 2,
+                        "total_tokens": 13,
+                        "prompt_tokens_details": {"cached_tokens": 4},
+                    },
                 },
             }
         ],
@@ -635,6 +663,137 @@ _TAG_FIXTURES = {
             (
                 "inventory",
                 RuntimeError("store unavailable"),
+            )
+        ],
+    },
+    "llm_usage_partial": {
+        "http": [
+            _chat(
+                "chatcmpl-usage-partial",
+                usage={
+                    "prompt_tokens": 11,
+                    "completion_tokens": 2,
+                },
+            )
+        ],
+    },
+    "llm_usage_zero": {
+        "http": [
+            _chat(
+                "chatcmpl-usage-zero",
+                usage={
+                    "prompt_tokens": 11,
+                    "completion_tokens": 2,
+                    "total_tokens": 13,
+                    "prompt_tokens_details": {"cached_tokens": 0},
+                },
+            )
+        ],
+    },
+    "llm_usage_kept": {
+        "http": [
+            {
+                "kind": "status",
+                "status": 200,
+                "headers": {},
+                "body": {
+                    "id": "chatcmpl-usage-kept-1",
+                    "choices": [
+                        {
+                            "index": 0,
+                            "message": {
+                                "role": "assistant",
+                                "content": None,
+                                "tool_calls": [
+                                    {
+                                        "id": "call_1",
+                                        "type": "function",
+                                        "function": {
+                                            "name": "inventory.get_stock",
+                                            "arguments": '{"sku": "SKU-9"}',
+                                        },
+                                    }
+                                ],
+                            },
+                            "finish_reason": "tool_calls",
+                        }
+                    ],
+                    "usage": {
+                        "prompt_tokens": 40,
+                        "completion_tokens": 15,
+                        "total_tokens": 55,
+                    },
+                },
+            },
+            {
+                "kind": "status",
+                "status": 500,
+                "headers": {},
+                "body": {"error": {"message": "upstream failed"}},
+            },
+        ],
+        "rpc": [
+            (
+                "inventory",
+                {"sku": "SKU-9", "quantity": 4},
+            )
+        ],
+    },
+    "llm_quota_replace": {
+        "http": [
+            _chat(
+                "chatcmpl-quota-1",
+                headers={
+                    "x-ratelimit-limit-tokens-minute": "5000000",
+                    "x-ratelimit-remaining-tokens-minute": "4980000",
+                    "x-ratelimit-limit-req-minute": "720",
+                    "x-ratelimit-remaining-req-minute": "717",
+                },
+            ),
+            _chat("chatcmpl-quota-2"),
+            _chat(
+                "chatcmpl-quota-3",
+                headers={
+                    "x-ratelimit-limit-tokens-minute": "5000000",
+                    "x-ratelimit-remaining-tokens-minute": "1000",
+                },
+            ),
+        ],
+    },
+    "llm_quota_openai": {
+        "http": [
+            _chat(
+                "chatcmpl-quota-openai",
+                headers={
+                    "x-ratelimit-limit-tokens": "100000",
+                    "x-ratelimit-remaining-tokens": "90000",
+                    "x-ratelimit-reset-tokens": "2026-12-07T10:00:00+00:00",
+                },
+            )
+        ],
+    },
+    "llm_quota_duration": {
+        "http": [
+            _chat(
+                "chatcmpl-quota-duration",
+                headers={
+                    "x-ratelimit-limit-requests": "500",
+                    "x-ratelimit-remaining-requests": "499",
+                    "x-ratelimit-reset-requests": "6m0s",
+                },
+            )
+        ],
+    },
+    "llm_quota_anthropic": {
+        "http": [
+            _chat(
+                "chatcmpl-quota-anthropic",
+                headers={
+                    "anthropic-ratelimit-input-tokens-limit": "100000",
+                    "anthropic-ratelimit-input-tokens-remaining": "90000",
+                    "anthropic-ratelimit-output-tokens-limit": "20000",
+                    "anthropic-ratelimit-output-tokens-remaining": "19000",
+                },
             )
         ],
     },

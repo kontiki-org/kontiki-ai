@@ -33,8 +33,12 @@ Feature: AI run structured response_schema
       app:
         ai:
           default_profile: local
+          providers:
+            local:
+              base_url: http://127.0.0.1:11434/v1
+              api_key: null
           defaults:
-            base_url: http://127.0.0.1:11434/v1
+            provider: local
             model: qwen2.5
             max_tool_calls: 0
             max_run_seconds: 60

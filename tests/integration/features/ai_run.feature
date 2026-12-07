@@ -5,6 +5,9 @@ Feature: AI run without tools
   so that ai.run.requested on that session calls the LLM
   and ai.run.completed or ai.run.failed returns on the same session
 
+  The terminal event carries usage. duration_ms is the measured run time
+  and is present on the payload. The examples leave it out.
+
   Background:
     Given the kontiki-ai service is running with the following configuration
       """
@@ -33,8 +36,12 @@ Feature: AI run without tools
       app:
         ai:
           default_profile: local
+          providers:
+            local:
+              base_url: http://127.0.0.1:11434/v1
+              api_key: null
           defaults:
-            base_url: http://127.0.0.1:11434/v1
+            provider: local
             max_tool_calls: 0
             max_run_seconds: 60
           profiles:
@@ -88,7 +95,15 @@ Feature: AI run without tools
               },
               "finish_reason": "stop"
             }
-          ]
+          ],
+          "usage": {
+            "prompt_tokens": 11,
+            "completion_tokens": 2,
+            "total_tokens": 13,
+            "prompt_tokens_details": {
+              "cached_tokens": 4
+            }
+          }
         }
       }
       """
@@ -96,7 +111,165 @@ Feature: AI run without tools
       """
       {
         "ref": "order-42",
-        "result": "Order 42 totals 12."
+        "result": "Order 42 totals 12.",
+        "usage": {
+          "provider": "local",
+          "model": "qwen2.5",
+          "model_calls": 1,
+          "tool_calls": 0,
+          "tokens": {
+            "input": 11,
+            "output": 2,
+            "total": 13,
+            "cached": 4
+          }
+        }
+      }
+      """
+
+  @llm_usage_partial
+  Scenario: A token field the model did not report stays null
+    When I open a session to the service and publish the ai.run.requested event with the following payload
+      """
+      {
+        "ref": "usage-partial",
+        "instructions": "Reply with OK.",
+        "input": {
+          "ping": true
+        }
+      }
+      """
+    Then the service sends a POST request to http://127.0.0.1:11434/v1/chat/completions with the following request
+      """
+      {
+        "model": "qwen2.5",
+        "messages": [
+          {
+            "role": "system",
+            "content": "Reply with OK."
+          },
+          {
+            "role": "user",
+            "content": "{\"ping\": true}"
+          }
+        ]
+      }
+      """
+    When the external HTTP API returns status 200 for POST http://127.0.0.1:11434/v1/chat/completions with the following response
+      """
+      {
+        "headers": {},
+        "body": {
+          "id": "chatcmpl-usage-partial",
+          "choices": [
+            {
+              "index": 0,
+              "message": {
+                "role": "assistant",
+                "content": "OK"
+              },
+              "finish_reason": "stop"
+            }
+          ],
+          "usage": {
+            "prompt_tokens": 11,
+            "completion_tokens": 2
+          }
+        }
+      }
+      """
+    Then the service publishes the ai.run.completed event on the session with the following payload
+      """
+      {
+        "ref": "usage-partial",
+        "result": "OK",
+        "usage": {
+          "provider": "local",
+          "model": "qwen2.5",
+          "model_calls": 1,
+          "tool_calls": 0,
+          "tokens": {
+            "input": 11,
+            "output": 2,
+            "total": null,
+            "cached": null
+          }
+        }
+      }
+      """
+
+  @llm_usage_zero
+  Scenario: A zero reported by the model stays zero
+    When I open a session to the service and publish the ai.run.requested event with the following payload
+      """
+      {
+        "ref": "usage-zero",
+        "instructions": "Reply with OK.",
+        "input": {
+          "ping": true
+        }
+      }
+      """
+    Then the service sends a POST request to http://127.0.0.1:11434/v1/chat/completions with the following request
+      """
+      {
+        "model": "qwen2.5",
+        "messages": [
+          {
+            "role": "system",
+            "content": "Reply with OK."
+          },
+          {
+            "role": "user",
+            "content": "{\"ping\": true}"
+          }
+        ]
+      }
+      """
+    When the external HTTP API returns status 200 for POST http://127.0.0.1:11434/v1/chat/completions with the following response
+      """
+      {
+        "headers": {},
+        "body": {
+          "id": "chatcmpl-usage-zero",
+          "choices": [
+            {
+              "index": 0,
+              "message": {
+                "role": "assistant",
+                "content": "OK"
+              },
+              "finish_reason": "stop"
+            }
+          ],
+          "usage": {
+            "prompt_tokens": 11,
+            "completion_tokens": 2,
+            "total_tokens": 13,
+            "prompt_tokens_details": {
+              "cached_tokens": 0
+            }
+          }
+        }
+      }
+      """
+    Then the service publishes the ai.run.completed event on the session with the following payload
+      """
+      {
+        "ref": "usage-zero",
+        "result": "OK",
+        "usage": {
+          "provider": "local",
+          "model": "qwen2.5",
+          "model_calls": 1,
+          "tool_calls": 0,
+          "tokens": {
+            "input": 11,
+            "output": 2,
+            "total": 13,
+            "cached": 0
+          }
+        }
       }
       """
 
@@ -149,7 +322,19 @@ Feature: AI run without tools
     Then the service publishes the ai.run.completed event on the session with the following payload
       """
       {
-        "result": "OK"
+        "result": "OK",
+        "usage": {
+          "provider": "local",
+          "model": "qwen2.5",
+          "model_calls": 1,
+          "tool_calls": 0,
+          "tokens": {
+            "input": null,
+            "output": null,
+            "total": null,
+            "cached": null
+          }
+        }
       }
       """
 
@@ -205,7 +390,19 @@ Feature: AI run without tools
       """
       {
         "ref": "job-7",
-        "result": "Ready"
+        "result": "Ready",
+        "usage": {
+          "provider": "local",
+          "model": "qwen2.5-coder",
+          "model_calls": 1,
+          "tool_calls": 0,
+          "tokens": {
+            "input": null,
+            "output": null,
+            "total": null,
+            "cached": null
+          }
+        }
       }
       """
 
@@ -226,7 +423,19 @@ Feature: AI run without tools
       {
         "ref": "job-missing",
         "code": "PROFILE_UNKNOWN",
-        "message": "Unknown profile: does_not_exist"
+        "message": "Unknown profile: does_not_exist",
+        "usage": {
+          "provider": null,
+          "model": null,
+          "model_calls": 0,
+          "tool_calls": 0,
+          "tokens": {
+            "input": null,
+            "output": null,
+            "total": null,
+            "cached": null
+          }
+        }
       }
       """
 
@@ -274,7 +483,19 @@ Feature: AI run without tools
       {
         "ref": "order-99",
         "code": "RUN_FAILED",
-        "message": "upstream failed"
+        "message": "upstream failed",
+        "usage": {
+          "provider": "local",
+          "model": "qwen2.5",
+          "model_calls": 0,
+          "tool_calls": 0,
+          "tokens": {
+            "input": null,
+            "output": null,
+            "total": null,
+            "cached": null
+          }
+        }
       }
       """
 
@@ -342,6 +563,18 @@ Feature: AI run without tools
       """
       {
         "ref": "blocks-1",
-        "result": "Hello world"
+        "result": "Hello world",
+        "usage": {
+          "provider": "local",
+          "model": "qwen2.5",
+          "model_calls": 1,
+          "tool_calls": 0,
+          "tokens": {
+            "input": null,
+            "output": null,
+            "total": null,
+            "cached": null
+          }
+        }
       }
       """

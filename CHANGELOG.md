@@ -1,5 +1,11 @@
 # Changelog
 
+## [0.7.0] - 2026-12-07
+
+`base_url` and `api_key` live on a provider. A profile cites that provider, and `defaults.provider` is inherited. An unknown provider fails startup.
+
+`ai.run.completed` and `ai.run.failed` carry `usage`: the resolved provider and model, the model calls that returned a response, the tool calls the loop handled, the run duration, and the reported tokens. A missing token stays null. A reported zero stays zero. The same block is recorded as registry context. The RPC `consumption` returns the last quotas read for each configured provider and model. Those quotas are the provider's last report. The service does not turn them into a budget and does not block a run.
+
 ## [0.6.0] - 2026-12-06
 
 Profiles inherit `model`, `base_url`, `api_key`, `max_tool_calls`, and `max_run_seconds` from `app.ai.defaults`. Tools are a map of service name to RPC names. The text shown to the model is the Registry docstring, or empty when the entrypoint has none.

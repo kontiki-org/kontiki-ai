@@ -51,8 +51,12 @@ Feature: AI run execution limits
       app:
         ai:
           default_profile: bounded
+          providers:
+            local:
+              base_url: http://127.0.0.1:11434/v1
+              api_key: null
           defaults:
-            base_url: http://127.0.0.1:11434/v1
+            provider: local
             model: qwen2.5
           profiles:
             bounded:
