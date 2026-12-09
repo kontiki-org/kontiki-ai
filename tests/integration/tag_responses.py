@@ -657,7 +657,25 @@ _TAG_FIXTURES = {
                         }
                     ],
                 },
-            }
+            },
+            {
+                "kind": "status",
+                "status": 200,
+                "headers": {},
+                "body": {
+                    "id": "chatcmpl-rpc-server-2",
+                    "choices": [
+                        {
+                            "index": 0,
+                            "message": {
+                                "role": "assistant",
+                                "content": ("The stock service is unavailable."),
+                            },
+                            "finish_reason": "stop",
+                        }
+                    ],
+                },
+            },
         ],
         "rpc": [
             (

@@ -1,5 +1,9 @@
 # Changelog
 
+## [0.7.1] - 2026-12-09
+
+An RPC server error or timeout on a tool call is returned to the model as tool output. The run continues. The call still counts toward `max_tool_calls`.
+
 ## [0.7.0] - 2026-12-07
 
 `base_url` and `api_key` live on a provider. A profile cites that provider, and `defaults.provider` is inherited. An unknown provider fails startup.

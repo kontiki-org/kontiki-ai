@@ -99,7 +99,7 @@ Present on both terminal events, including a run that fails after some responses
 | `RESPONSE_SCHEMA_INVALID` | The model output does not match `response_schema`. |
 | `RUN_FAILED` | The provider failed, or another unexpected error. |
 
-`TOOL_NOT_ALLOWED` and `INVALID_ARGUMENT` are tool results sent back to the model. The run continues. `TOOL_NOT_ALLOWED` does not count toward `max_tool_calls`.
+`TOOL_NOT_ALLOWED`, `INVALID_ARGUMENT`, and mesh RPC failures (`RpcClientError`, `RpcServerError`, `RpcTimeoutError`) are tool results sent back to the model. The run continues. `TOOL_NOT_ALLOWED` does not count toward `max_tool_calls`.
 
 ## `app.ai`
 
@@ -138,7 +138,7 @@ Same keys as a profile, except `tools`. A key set on a profile replaces the inhe
 | `max_tool_calls` | See defaults. |
 | `max_run_seconds` | See defaults. |
 
-At the start of a run, kontiki-ai reads the Registry catalogue once and resolves each allowlisted RPC. The tool name is `service.rpc`. The text shown to the model is the Registry docstring, or empty when the entrypoint has none. Only `@rpc` entrypoints are tools. Arguments are checked against the Registry schema before the mesh call. A name outside the allowlist returns `TOOL_NOT_ALLOWED` and does not call the mesh. Invalid arguments return `INVALID_ARGUMENT` and do not call the mesh. An RPC client error is returned to the model and counts. An RPC server error fails the run with `RUN_FAILED`.
+At the start of a run, kontiki-ai reads the Registry catalogue once and resolves each allowlisted RPC. The tool name is `service.rpc`. The text shown to the model is the Registry docstring, or empty when the entrypoint has none. Only `@rpc` entrypoints are tools. Arguments are checked against the Registry schema before the mesh call. A name outside the allowlist returns `TOOL_NOT_ALLOWED` and does not call the mesh. Invalid arguments return `INVALID_ARGUMENT` and do not call the mesh. An RPC client error, server error, or timeout is returned to the model and counts; the run continues.
 
 ```yaml
 app:

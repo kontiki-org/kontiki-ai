@@ -1477,7 +1477,7 @@ Feature: AI run tools and mesh gate
       """
 
   @llm_rpc_server_error
-  Scenario: An RPC server error fails the run
+  Scenario: An RPC server error is returned to the model and the run continues
     When I open a session to the service and publish the ai.run.requested event with the following payload
       """
       {
@@ -1585,12 +1585,103 @@ Feature: AI run tools and mesh gate
         "message": "store unavailable"
       }
       """
-    Then the service publishes the ai.run.failed event on the session with the following payload
+    Then the service sends a POST request to http://127.0.0.1:11434/v1/chat/completions with the following request
+      """
+      {
+        "model": "qwen2.5",
+        "messages": [
+          {
+            "role": "system",
+            "content": "How many units of SKU-9 are in stock?"
+          },
+          {
+            "role": "user",
+            "content": "{\"sku\": \"SKU-9\"}"
+          },
+          {
+            "role": "assistant",
+            "content": null,
+            "tool_calls": [
+              {
+                "id": "call_rpc_server",
+                "type": "function",
+                "function": {
+                  "name": "inventory.get_stock",
+                  "arguments": "{\"sku\": \"SKU-9\"}"
+                }
+              }
+            ]
+          },
+          {
+            "role": "tool",
+            "tool_call_id": "call_rpc_server",
+            "content": "{\"error\": \"INTERNAL_ERROR\", \"message\": \"store unavailable\"}"
+          }
+        ],
+        "tools": [
+          {
+            "type": "function",
+            "function": {
+              "name": "inventory.get_stock",
+              "description": "Return stock quantity for a SKU",
+              "parameters": {
+                "type": "object",
+                "properties": {
+                  "sku": {
+                    "type": "string"
+                  }
+                },
+                "required": [
+                  "sku"
+                ]
+              }
+            }
+          },
+          {
+            "type": "function",
+            "function": {
+              "name": "orders.get_order",
+              "description": "Return an order by id",
+              "parameters": {
+                "type": "object",
+                "properties": {
+                  "order_id": {
+                    "type": "string"
+                  }
+                },
+                "required": [
+                  "order_id"
+                ]
+              }
+            }
+          }
+        ]
+      }
+      """
+    When the external HTTP API returns status 200 for POST http://127.0.0.1:11434/v1/chat/completions with the following response
+      """
+      {
+        "headers": {},
+        "body": {
+          "id": "chatcmpl-rpc-server-2",
+          "choices": [
+            {
+              "index": 0,
+              "message": {
+                "role": "assistant",
+                "content": "The stock service is unavailable."
+              },
+              "finish_reason": "stop"
+            }
+          ]
+        }
+      }
+      """
+    Then the service publishes the ai.run.completed event on the session with the following payload
       """
       {
         "ref": "rpc-server-1",
-        "code": "RUN_FAILED",
-        "message": "get_stock [INTERNAL_ERROR]: store unavailable"
+        "result": "The stock service is unavailable."
       }
       """
 

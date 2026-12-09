@@ -5,7 +5,7 @@ import time
 
 import jsonschema
 from kontiki.delegate import ServiceDelegate
-from kontiki.messaging import RpcClientError
+from kontiki.messaging import RpcClientError, RpcServerError, RpcTimeoutError
 
 from kontiki_ai.llm import LLMInterface
 from kontiki_ai.models import AiRunCompleted, AiRunFailed, RunFailed
@@ -233,9 +233,11 @@ class Delegate(ServiceDelegate):
                     True,
                 )
             raise
-        except RpcClientError as exc:
-            # Peer RPC errors are fed back as tool output and still count.
-            logging.warning("Tool call client error name=%s code=%s", name, exc.code)
+        except (RpcClientError, RpcServerError, RpcTimeoutError) as exc:
+            # Mesh call failures are tool output; the run continues.
+            logging.warning(
+                "Tool call rpc error name=%s code=%s", name, exc.code
+            )
             return (
                 json.dumps({"error": exc.code, "message": exc.message}),
                 True,
