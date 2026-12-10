@@ -482,8 +482,8 @@ Feature: AI run without tools
       """
       {
         "ref": "order-99",
-        "code": "RUN_FAILED",
-        "message": "upstream failed",
+        "code": "LLM_HTTP_ERROR",
+        "message": "HTTP 500: upstream failed",
         "usage": {
           "provider": "local",
           "model": "qwen2.5",
@@ -496,6 +496,94 @@ Feature: AI run without tools
             "cached": null
           }
         }
+      }
+      """
+
+  @llm_empty_body
+  Scenario: An empty LLM HTTP body fails with LLM_EMPTY_RESPONSE
+    When I open a session to the service and publish the ai.run.requested event with the following payload
+      """
+      {
+        "ref": "empty-body",
+        "instructions": "Reply briefly.",
+        "input": {
+          "ping": true
+        }
+      }
+      """
+    Then the service sends a POST request to http://127.0.0.1:11434/v1/chat/completions with the following request
+      """
+      {
+        "model": "qwen2.5",
+        "messages": [
+          {
+            "role": "system",
+            "content": "Reply briefly."
+          },
+          {
+            "role": "user",
+            "content": "{\"ping\": true}"
+          }
+        ]
+      }
+      """
+    When the external HTTP API returns status 200 for POST http://127.0.0.1:11434/v1/chat/completions with the following response
+      """
+      {
+        "headers": {},
+        "body": null
+      }
+      """
+    Then the service publishes the ai.run.failed event on the session with the following payload
+      """
+      {
+        "ref": "empty-body",
+        "code": "LLM_EMPTY_RESPONSE",
+        "message": "Empty LLM response (HTTP 200)"
+      }
+      """
+
+  @llm_non_json_body
+  Scenario: A non-JSON LLM HTTP body fails with LLM_INVALID_RESPONSE
+    When I open a session to the service and publish the ai.run.requested event with the following payload
+      """
+      {
+        "ref": "non-json-body",
+        "instructions": "Reply briefly.",
+        "input": {
+          "ping": true
+        }
+      }
+      """
+    Then the service sends a POST request to http://127.0.0.1:11434/v1/chat/completions with the following request
+      """
+      {
+        "model": "qwen2.5",
+        "messages": [
+          {
+            "role": "system",
+            "content": "Reply briefly."
+          },
+          {
+            "role": "user",
+            "content": "{\"ping\": true}"
+          }
+        ]
+      }
+      """
+    When the external HTTP API returns status 200 for POST http://127.0.0.1:11434/v1/chat/completions with the following response
+      """
+      {
+        "headers": {},
+        "body": "not-json"
+      }
+      """
+    Then the service publishes the ai.run.failed event on the session with the following payload
+      """
+      {
+        "ref": "non-json-body",
+        "code": "LLM_INVALID_RESPONSE",
+        "message": "Non-JSON LLM response (HTTP 200)"
       }
       """
 

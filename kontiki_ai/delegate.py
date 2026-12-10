@@ -117,8 +117,8 @@ class Delegate(ServiceDelegate):
         # max_run_seconds raises the run timeout. A reply with no tool_calls
         # is the result, checked against response_schema when one was
         # requested. Otherwise each tool_call is executed, its output is
-        # appended, and the model is called again. max_tool_calls stops
-        # the loop.
+        # appended, and the model is called again. When max_tool_calls is
+        # spent, one last completion runs without tools (forced finalization).
         logging.info(
             "AI prompt received instructions=%s input=%s",
             self._log_preview_text(request.instructions or ""),
@@ -135,6 +135,7 @@ class Delegate(ServiceDelegate):
             },
         ]
         tool_calls_used = 0
+        force_finalize = False
         deadline = time.monotonic() + profile.max_run_seconds
 
         while True:
@@ -143,7 +144,7 @@ class Delegate(ServiceDelegate):
             if remaining <= 0:
                 raise asyncio.TimeoutError()
             tool_defs = None
-            if tools:
+            if tools and not force_finalize:
                 tool_defs = [tool.openai_tool() for tool in tools.values()]
             reply = await self.llm.request(
                 profile,
@@ -157,21 +158,52 @@ class Delegate(ServiceDelegate):
             message = reply.assistant_message
             self._log_assistant_message(message)
             tool_calls = message.get("tool_calls") or []
+            if force_finalize:
+                if tool_calls:
+                    raise RunFailed(
+                        "RUN_FAILED",
+                        "Model requested tools after tool budget was exhausted",
+                    )
+                return self._final_result(
+                    message.get("content"), request.response_schema
+                )
             # No tool_calls: this reply is the final result.
             if not tool_calls:
                 return self._final_result(
                     message.get("content"), request.response_schema
                 )
+            if tool_calls_used >= profile.max_tool_calls:
+                logging.info(
+                    "Tool budget exhausted max_tool_calls=%s; forcing finalization",
+                    profile.max_tool_calls,
+                )
+                usage.forced_finalization = True
+                force_finalize = True
+                continue
 
             # Keep the assistant turn, then append each tool result.
             messages.append(message)
             for call in tool_calls:
-                # Stop once the counted tool budget is exhausted.
                 if tool_calls_used >= profile.max_tool_calls:
-                    raise RunFailed(
-                        "MAX_TOOL_CALLS",
-                        f"Tool call limit exceeded: {profile.max_tool_calls}",
+                    usage.tool_calls += 1
+                    usage.forced_finalization = True
+                    force_finalize = True
+                    messages.append(
+                        {
+                            "role": "tool",
+                            "tool_call_id": call["id"],
+                            "content": json.dumps(
+                                {
+                                    "error": "MAX_TOOL_CALLS",
+                                    "message": (
+                                        "Tool call limit exceeded: "
+                                        "{}".format(profile.max_tool_calls)
+                                    ),
+                                }
+                            ),
+                        }
                     )
+                    continue
                 content, counted = await self._execute_tool_call(call, tools, messenger)
                 usage.tool_calls += 1
                 # A refused tool does not consume a slot.
@@ -247,15 +279,18 @@ class Delegate(ServiceDelegate):
         # When a schema is set, parse and validate before treating the run as done.
         if response_schema is None:
             return content
+        if content is None or content == "":
+            raise RunFailed("LLM_EMPTY_RESPONSE", "Model returned empty content")
         try:
             data = json.loads(content)
+        except (TypeError, ValueError, json.JSONDecodeError) as exc:
+            raise RunFailed(
+                "LLM_INVALID_RESPONSE",
+                "Model content is not JSON",
+            ) from exc
+        try:
             jsonschema.validate(data, response_schema)
-        except (
-            TypeError,
-            ValueError,
-            json.JSONDecodeError,
-            jsonschema.ValidationError,
-        ) as exc:
+        except jsonschema.ValidationError as exc:
             raise RunFailed(
                 "RESPONSE_SCHEMA_INVALID",
                 "Model output does not match response_schema",
@@ -344,6 +379,7 @@ class RunTotals:
         self.model = None
         self.model_calls = 0
         self.tool_calls = 0
+        self.forced_finalization = False
         self._tokens = {key: None for key in _TOKEN_KEYS}
         self._missing = {key: False for key in _TOKEN_KEYS}
         self._started = time.monotonic()
@@ -361,7 +397,7 @@ class RunTotals:
                 self._tokens[key] += value
 
     def payload(self):
-        return {
+        body = {
             "provider": self.provider,
             "model": self.model,
             "model_calls": self.model_calls,
@@ -369,3 +405,6 @@ class RunTotals:
             "duration_ms": int((time.monotonic() - self._started) * 1000),
             "tokens": dict(self._tokens),
         }
+        if self.forced_finalization:
+            body["forced_finalization"] = True
+        return body

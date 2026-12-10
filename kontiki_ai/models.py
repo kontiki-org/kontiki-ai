@@ -24,8 +24,8 @@
 #   ai.run.failed
 #   {
 #     "ref": "stock-1",
-#     "code": "MAX_TOOL_CALLS",
-#     "message": "Tool call limit exceeded: 1"
+#     "code": "LLM_EMPTY_RESPONSE",
+#     "message": "Empty LLM response (HTTP 200)"
 #   }
 
 from typing import Any

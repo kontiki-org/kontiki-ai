@@ -1887,8 +1887,8 @@ Feature: AI run tools and mesh gate
       """
       {
         "ref": "usage-kept",
-        "code": "RUN_FAILED",
-        "message": "upstream failed",
+        "code": "LLM_HTTP_ERROR",
+        "message": "HTTP 500: upstream failed",
         "usage": {
           "provider": "local",
           "model": "qwen2.5",

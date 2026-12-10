@@ -1,8 +1,8 @@
 Feature: AI run execution limits
   In order to keep agent loops bounded on the mesh
   As an operator of kontiki-ai
-  I want max_tool_calls and max_run_seconds on each profile
-  to stop a run with ai.run.failed
+  I want max_tool_calls to end exploration with a forced synthesis
+  and max_run_seconds to stop a run with ai.run.failed
 
   Background:
     Given the following mesh RPC contracts are available
@@ -70,7 +70,7 @@ Feature: AI run execution limits
       """
 
   @llm_two_tool_rounds
-  Scenario: Exceeding max_tool_calls fails the run
+  Scenario: Exceeding max_tool_calls forces a final answer without tools
     When I open a session to the service and publish the ai.run.requested event with the following payload
       """
       {
@@ -248,12 +248,72 @@ Feature: AI run execution limits
       }
       """
     Then the service does not call any RPC
-    Then the service publishes the ai.run.failed event on the session with the following payload
+    Then the service sends a POST request to http://127.0.0.1:11434/v1/chat/completions with the following request
+      """
+      {
+        "model": "qwen2.5",
+        "messages": [
+          {
+            "role": "system",
+            "content": "Look up SKU-1 then SKU-2."
+          },
+          {
+            "role": "user",
+            "content": "{\"skus\": [\"SKU-1\", \"SKU-2\"]}"
+          },
+          {
+            "role": "assistant",
+            "content": null,
+            "tool_calls": [
+              {
+                "id": "call_a",
+                "type": "function",
+                "function": {
+                  "name": "inventory.get_stock",
+                  "arguments": "{\"sku\": \"SKU-1\"}"
+                }
+              }
+            ]
+          },
+          {
+            "role": "tool",
+            "tool_call_id": "call_a",
+            "content": "{\"sku\": \"SKU-1\", \"quantity\": 2}"
+          }
+        ]
+      }
+      """
+    When the external HTTP API returns status 200 for POST http://127.0.0.1:11434/v1/chat/completions with the following response
+      """
+      {
+        "headers": {},
+        "body": {
+          "id": "chatcmpl-lim-3",
+          "choices": [
+            {
+              "index": 0,
+              "message": {
+                "role": "assistant",
+                "content": "SKU-1 has 2 units. SKU-2 was not looked up."
+              },
+              "finish_reason": "stop"
+            }
+          ]
+        }
+      }
+      """
+    Then the service publishes the ai.run.completed event on the session with the following payload
       """
       {
         "ref": "limit-tools",
-        "code": "MAX_TOOL_CALLS",
-        "message": "Tool call limit exceeded: 1"
+        "result": "SKU-1 has 2 units. SKU-2 was not looked up.",
+        "usage": {
+          "provider": "local",
+          "model": "qwen2.5",
+          "model_calls": 3,
+          "tool_calls": 1,
+          "forced_finalization": true
+        }
       }
       """
 

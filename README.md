@@ -94,10 +94,12 @@ Present on both terminal events, including a run that fails after some responses
 |------|---------|
 | `PROFILE_UNKNOWN` | Unknown profile name. |
 | `TOOL_UNRESOLVED` | An allowlisted RPC is missing from the Registry catalogue. |
-| `MAX_TOOL_CALLS` | The tool-call budget is spent. |
 | `MAX_RUN_SECONDS` | The wall-clock budget is spent. |
-| `RESPONSE_SCHEMA_INVALID` | The model output does not match `response_schema`. |
-| `RUN_FAILED` | The provider failed, or another unexpected error. |
+| `LLM_HTTP_ERROR` | The provider returned an HTTP error status. |
+| `LLM_EMPTY_RESPONSE` | The provider returned an empty body, or the model returned empty content under `response_schema`. |
+| `LLM_INVALID_RESPONSE` | The provider returned a non-JSON body, or the model content is not JSON under `response_schema`. |
+| `RESPONSE_SCHEMA_INVALID` | The model JSON does not match `response_schema`. |
+| `RUN_FAILED` | Another unexpected error. |
 
 `TOOL_NOT_ALLOWED`, `INVALID_ARGUMENT`, and mesh RPC failures (`RpcClientError`, `RpcServerError`, `RpcTimeoutError`) are tool results sent back to the model. The run continues. `TOOL_NOT_ALLOWED` does not count toward `max_tool_calls`.
 
@@ -125,7 +127,7 @@ Same keys as a profile, except `tools`. A key set on a profile replaces the inhe
 |-----|-------------|
 | `provider` | Name of an entry in `app.ai.providers`. |
 | `model` | Model id sent to that provider. |
-| `max_tool_calls` | Counted tool invocations in one run. `0` rejects the first tool call. |
+| `max_tool_calls` | Counted tool invocations in one run. When the budget is spent, one last completion runs without tools and the run completes with `usage.forced_finalization`. |
 | `max_run_seconds` | Wall-clock budget for the run, in seconds. |
 
 ### `app.ai.profiles.<name>`

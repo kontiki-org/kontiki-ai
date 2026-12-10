@@ -109,6 +109,26 @@ _TAG_FIXTURES = {
             }
         ],
     },
+    "llm_empty_body": {
+        "http": [
+            {
+                "kind": "status",
+                "status": 200,
+                "headers": {},
+                "body": None,
+            }
+        ],
+    },
+    "llm_non_json_body": {
+        "http": [
+            {
+                "kind": "status",
+                "status": 200,
+                "headers": {},
+                "body": "not-json",
+            }
+        ],
+    },
     "llm_schema_valid": {
         "http": [
             {
@@ -147,6 +167,50 @@ _TAG_FIXTURES = {
                             "message": {
                                 "role": "assistant",
                                 "content": '{"summary": "Order 42 totals 12."}',
+                            },
+                            "finish_reason": "stop",
+                        }
+                    ],
+                },
+            }
+        ],
+    },
+    "llm_schema_empty_content": {
+        "http": [
+            {
+                "kind": "status",
+                "status": 200,
+                "headers": {},
+                "body": {
+                    "id": "chatcmpl-schema-empty",
+                    "choices": [
+                        {
+                            "index": 0,
+                            "message": {
+                                "role": "assistant",
+                                "content": "",
+                            },
+                            "finish_reason": "stop",
+                        }
+                    ],
+                },
+            }
+        ],
+    },
+    "llm_schema_non_json_content": {
+        "http": [
+            {
+                "kind": "status",
+                "status": 200,
+                "headers": {},
+                "body": {
+                    "id": "chatcmpl-schema-text",
+                    "choices": [
+                        {
+                            "index": 0,
+                            "message": {
+                                "role": "assistant",
+                                "content": "not json",
                             },
                             "finish_reason": "stop",
                         }
@@ -442,6 +506,26 @@ _TAG_FIXTURES = {
                                 ],
                             },
                             "finish_reason": "tool_calls",
+                        }
+                    ],
+                },
+            },
+            {
+                "kind": "status",
+                "status": 200,
+                "headers": {},
+                "body": {
+                    "id": "chatcmpl-lim-3",
+                    "choices": [
+                        {
+                            "index": 0,
+                            "message": {
+                                "role": "assistant",
+                                "content": (
+                                    "SKU-1 has 2 units. SKU-2 was not looked up."
+                                ),
+                            },
+                            "finish_reason": "stop",
                         }
                     ],
                 },

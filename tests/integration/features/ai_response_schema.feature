@@ -239,3 +239,177 @@ Feature: AI run structured response_schema
         "message": "Model output does not match response_schema"
       }
       """
+
+  @llm_schema_empty_content
+  Scenario: Empty model content with response_schema fails as LLM_EMPTY_RESPONSE
+    When I open a session to the service and publish the ai.run.requested event with the following payload
+      """
+      {
+        "ref": "summary-empty",
+        "instructions": "Return a summary object.",
+        "input": {
+          "order_id": "42"
+        },
+        "response_schema": {
+          "type": "object",
+          "properties": {
+            "summary": {
+              "type": "string"
+            }
+          },
+          "required": [
+            "summary"
+          ],
+          "additionalProperties": false
+        }
+      }
+      """
+    Then the service sends a POST request to http://127.0.0.1:11434/v1/chat/completions with the following request
+      """
+      {
+        "model": "qwen2.5",
+        "messages": [
+          {
+            "role": "system",
+            "content": "Return a summary object."
+          },
+          {
+            "role": "user",
+            "content": "{\"order_id\": \"42\"}"
+          }
+        ],
+        "response_format": {
+          "type": "json_schema",
+          "json_schema": {
+            "name": "result",
+            "strict": true,
+            "schema": {
+              "type": "object",
+              "properties": {
+                "summary": {
+                  "type": "string"
+                }
+              },
+              "required": [
+                "summary"
+              ],
+              "additionalProperties": false
+            }
+          }
+        }
+      }
+      """
+    When the external HTTP API returns status 200 for POST http://127.0.0.1:11434/v1/chat/completions with the following response
+      """
+      {
+        "headers": {},
+        "body": {
+          "id": "chatcmpl-schema-empty",
+          "choices": [
+            {
+              "index": 0,
+              "message": {
+                "role": "assistant",
+                "content": ""
+              },
+              "finish_reason": "stop"
+            }
+          ]
+        }
+      }
+      """
+    Then the service publishes the ai.run.failed event on the session with the following payload
+      """
+      {
+        "ref": "summary-empty",
+        "code": "LLM_EMPTY_RESPONSE",
+        "message": "Model returned empty content"
+      }
+      """
+
+  @llm_schema_non_json_content
+  Scenario: Non-JSON model content with response_schema fails as LLM_INVALID_RESPONSE
+    When I open a session to the service and publish the ai.run.requested event with the following payload
+      """
+      {
+        "ref": "summary-text",
+        "instructions": "Return a summary object.",
+        "input": {
+          "order_id": "42"
+        },
+        "response_schema": {
+          "type": "object",
+          "properties": {
+            "summary": {
+              "type": "string"
+            }
+          },
+          "required": [
+            "summary"
+          ],
+          "additionalProperties": false
+        }
+      }
+      """
+    Then the service sends a POST request to http://127.0.0.1:11434/v1/chat/completions with the following request
+      """
+      {
+        "model": "qwen2.5",
+        "messages": [
+          {
+            "role": "system",
+            "content": "Return a summary object."
+          },
+          {
+            "role": "user",
+            "content": "{\"order_id\": \"42\"}"
+          }
+        ],
+        "response_format": {
+          "type": "json_schema",
+          "json_schema": {
+            "name": "result",
+            "strict": true,
+            "schema": {
+              "type": "object",
+              "properties": {
+                "summary": {
+                  "type": "string"
+                }
+              },
+              "required": [
+                "summary"
+              ],
+              "additionalProperties": false
+            }
+          }
+        }
+      }
+      """
+    When the external HTTP API returns status 200 for POST http://127.0.0.1:11434/v1/chat/completions with the following response
+      """
+      {
+        "headers": {},
+        "body": {
+          "id": "chatcmpl-schema-text",
+          "choices": [
+            {
+              "index": 0,
+              "message": {
+                "role": "assistant",
+                "content": "not json"
+              },
+              "finish_reason": "stop"
+            }
+          ]
+        }
+      }
+      """
+    Then the service publishes the ai.run.failed event on the session with the following payload
+      """
+      {
+        "ref": "summary-text",
+        "code": "LLM_INVALID_RESPONSE",
+        "message": "Model content is not JSON"
+      }
+      """

@@ -1,5 +1,11 @@
 # Changelog
 
+## [0.8.0] - 2026-12-10
+
+When `max_tool_calls` is spent and the model still requests tools, kontiki-ai runs one last completion without tools and completes the run. `usage.forced_finalization` is true on that terminal. `MAX_TOOL_CALLS` is no longer a run failure.
+
+Provider HTTP failures use `LLM_HTTP_ERROR`. An empty HTTP body uses `LLM_EMPTY_RESPONSE`. A non-JSON HTTP body uses `LLM_INVALID_RESPONSE`. With `response_schema`, empty model content and non-JSON content use those same codes; a JSON object that fails the schema still uses `RESPONSE_SCHEMA_INVALID`.
+
 ## [0.7.1] - 2026-12-09
 
 An RPC server error or timeout on a tool call is returned to the model as tool output. The run continues. The call still counts toward `max_tool_calls`.

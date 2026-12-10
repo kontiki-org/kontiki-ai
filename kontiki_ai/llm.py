@@ -1,3 +1,4 @@
+import json
 import logging
 from datetime import datetime, timezone
 
@@ -73,13 +74,30 @@ class LLMInterface:
             timeout_cfg = aiohttp.ClientTimeout(total=timeout)
             async with aiohttp.ClientSession(timeout=timeout_cfg) as session:
                 async with session.post(url, json=body, headers=headers) as resp:
-                    data = await resp.json(content_type=None)
                     response_headers = self._header_map(resp.headers)
+                    quotas = self._quotas(response_headers)
+                    raw = await resp.text()
+                    if not raw.strip():
+                        raise RunFailed(
+                            "LLM_EMPTY_RESPONSE",
+                            "Empty LLM response (HTTP {})".format(resp.status),
+                            quotas,
+                        )
+                    try:
+                        data = json.loads(raw)
+                    except json.JSONDecodeError as exc:
+                        raise RunFailed(
+                            "LLM_INVALID_RESPONSE",
+                            "Non-JSON LLM response (HTTP {})".format(resp.status),
+                            quotas,
+                        ) from exc
                     if resp.status >= 400:
                         raise RunFailed(
-                            "RUN_FAILED",
-                            self._failure_message(data),
-                            self._quotas(response_headers),
+                            "LLM_HTTP_ERROR",
+                            "HTTP {}: {}".format(
+                                resp.status, self._failure_message(data)
+                            ),
+                            quotas,
                         )
         except TimeoutError:
             raise
